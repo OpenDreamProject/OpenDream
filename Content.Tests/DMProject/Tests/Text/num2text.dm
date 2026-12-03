@@ -23,3 +23,4 @@
 	ASSERT(num2text(0, 0, 16) == "0")
 	ASSERT(num2text(0, null, 16) == "0")
 	ASSERT(num2text(0, "rawr", 16) == "0")
+	ASSERT(num2text(10, null, 16) == "a")

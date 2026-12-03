@@ -641,27 +641,26 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
         var winsets = ParamsHelpers.EnumerateParams2List(winsetParams);
 
         if (string.IsNullOrEmpty(controlId)) {
-            var winsetsDict = winsets.ToDictionary();
+            var parsedWinsets = winsets.ToDictionary(
+                winset => winset.Key,
+                winset => DMFParser.GlobalWinSet(winset.Key, winset.Value as string ?? "", _serializationManager)
+            );
 
             // id=abc overrides the elements of other winsets without an element
-            string? elementOverride = winsetsDict.GetValueOrDefault("id") as string;
+            string? elementOverride = parsedWinsets.GetValueOrDefault("id")?.Value;
 
-            foreach (var winset in winsetsDict) {
-                if (winset is { Key: "command", Value: string command }) {
-                    RunCommand(HandleEmbeddedWinget(controlId, command, out _));
+            foreach (var (winsetKey, parsed) in parsedWinsets) {
+                if (winsetKey is "id" || parsed is null) { // "id" is used to set the target, not an actual winset
                     continue;
-                } else if (winset.Key == "id") { // This is used to set the target, not an actual winset
+                } else if (winsetKey is "command" ) {
+                    RunCommand(HandleEmbeddedWinget(controlId, parsed.Value, out _));
                     continue;
                 }
-
-                var parsed = DMFParser.GlobalWinSet($"{winset.Key}={winset.Value}", _serializationManager);
-                if (parsed is null)
-                    continue;
 
                 string? elementId = parsed.Element ?? elementOverride;
 
                 if (elementId == null) {
-                    _sawmill.Error($"Invalid global winset \"{winset.Key}={winset.Value}\"");
+                    _sawmill.Error($"Invalid global winset \"{winsetKey}={parsed.Value}\"");
                 } else {
                     if(parsed.TrueStatements is not null) {
                         InterfaceElement? conditionalElement = FindElementWithId(elementId);

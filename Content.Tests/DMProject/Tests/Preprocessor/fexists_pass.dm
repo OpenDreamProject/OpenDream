@@ -11,4 +11,6 @@
 #endif
 
 /proc/RunTest()
+	ASSERT(fexists("fexists_pass.dm"))
+	ASSERT(fexists("../Preprocessor/"))
 	return

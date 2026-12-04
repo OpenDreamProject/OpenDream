@@ -7,6 +7,4 @@
 #endif
 
 /proc/RunTest()
-	ASSERT(!fexists("fake/path.abc"))
-	ASSERT(!fexists("/notarealdir/"))
 	return

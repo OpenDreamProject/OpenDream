@@ -1795,7 +1795,8 @@ internal static class DreamProcNativeRoot {
         }
 
         if(bundle.Arguments.Length == 3) {
-            var digits = Math.Max(bundle.GetArgument(1, "A").MustGetValueAsInteger(), 1);
+            bundle.GetArgument(1, "A").TryGetValueAsInteger(out var digits);
+            digits = Math.Max(digits, 1);
             var radix = bundle.GetArgument(2, "B").MustGetValueAsInteger();
             var intNum = (int)floatNum;
 

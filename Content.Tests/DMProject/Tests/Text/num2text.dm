@@ -17,7 +17,10 @@
 	ASSERT(num2text(999999.9) == "1e+06")
 	ASSERT(num2text(1000000) == "1e+06")
 	
-	// Zero/Negative MinDigits
+	// Zero/Negative/Whatever MinDigits
 	ASSERT(num2text(1, 0, 10) == "1")
 	ASSERT(num2text(1, -1, 10) == "1")
 	ASSERT(num2text(0, 0, 16) == "0")
+	ASSERT(num2text(0, null, 16) == "0")
+	ASSERT(num2text(0, "rawr", 16) == "0")
+	ASSERT(num2text(10, null, 16) == "a")

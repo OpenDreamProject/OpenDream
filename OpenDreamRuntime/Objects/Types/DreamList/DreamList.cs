@@ -338,7 +338,7 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
     public override DreamValue OperatorAppend(DreamValue b) {
         if (b.TryGetValueAsDreamList(out var bList)) {
             var keys = bList.CopyKeys();
-            var valueCount = GetLength(); // Some lists return a reference to their internal values list which could change with each loop
+            var valueCount = keys.Count;
             for (int i = 0; i < valueCount; i++) {
                 var key = keys[i];
 

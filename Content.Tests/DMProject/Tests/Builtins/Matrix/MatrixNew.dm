@@ -7,4 +7,4 @@
 	if(B ~! M)
 		CRASH("Unexpected matrix/New/Copy result: [json_encode(M)] & [json_encode(B)]")
 	if(N ~! null_matrix)
-		CRASH("Unexpected matrix/New/Copy result: [json_encode(N)] & [json_encode(null_matrix)]")
+		CRASH("Unexpected matrix/New/Identity result: [json_encode(N)] & [json_encode(null_matrix)]")

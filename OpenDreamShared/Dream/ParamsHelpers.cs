@@ -10,7 +10,7 @@ public static class ParamsHelpers {
     /// </summary>
     /// <returns>Each key in the list, and a <see cref="string"/> for a single value or <see cref="IEnumerable{string}"/> for multiple values</returns>
     public static IEnumerable<KeyValuePair<string, object>> EnumerateParams2List(string queryString) {
-        queryString = queryString.Replace(";", "&");
+        queryString = queryString.Replace(";", "&").Replace("+","%2B");
         NameValueCollection query = HttpUtility.ParseQueryString(queryString);
 
         foreach (string? queryKey in query.AllKeys) {

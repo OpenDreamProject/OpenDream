@@ -88,25 +88,30 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
     public void HandleAtomMouseEntered(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos) {
         UpdateMouseCursor(viewport, atomRef);
-        if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Enter))
-            return;
+        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Enter)) // TODO: Check client too?
+            //return;
 
         RaiseNetworkEvent(new MouseEnteredEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos)));
     }
 
     public void HandleAtomMouseExited(ScalingViewport viewport, ClientObjectReference atomRef) {
         UpdateMouseCursor(viewport, null);
-        if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Exit))
-            return;
+        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Exit)) // TODO: Check client too?
+            //return;
 
         RaiseNetworkEvent(new MouseExitedEvent(atomRef, CreateClickParams(viewport, Vector2.Zero, Vector2i.Zero)));
     }
 
-    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos) {
-        if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Move))
-            return;
+    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos) {
+        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Move)) // TODO: Check client too?
+            //return;
 
-        RaiseNetworkEvent(new MouseMoveEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos)));
+        if (!_selectedEntity?.IsDrag ?? false) {
+            RaiseNetworkEvent(new MouseMoveEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos)));
+        } else {
+            var overAtom = GetAtomUnderMouse(viewport, relativePos, globalPos);
+            RaiseNetworkEvent(new MouseDragEvent(atomRef, overAtom?.Atom, CreateClickParams(viewport, relativePos, iconPos)));
+        }
     }
 
     public (ClientObjectReference Atom, Vector2i IconPosition, bool IsScreen)? GetAtomUnderMouse(ScalingViewport viewport, Vector2 relativePos, ScreenCoordinates globalPos) {
@@ -184,6 +189,9 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         var clickParams = CreateClickParams(viewport, args, underMouse.Value.IconPosition, descriptor, window); // If client.show_popup_menu is disabled, this will handle sending right clicks
 
         _selectedEntity = new(atom, args.PointerLocation, clickParams);
+
+        RaiseNetworkEvent(new MouseDownEvent(atom, clickParams));
+
         return true;
     }
 
@@ -286,10 +294,10 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         return new(screenLoc, false, false, false, false, false, iconPos.X, iconPos.Y);
     }
 
-    private bool HasMouseEventEnabled(ClientObjectReference atomRef, AtomMouseEvents mouseEvent) {
+    /*private bool HasMouseEventEnabled(ClientObjectReference atomRef, AtomMouseEvents mouseEvent) {
         if (!_appearanceSystem.TryGetAppearance(atomRef, out var appearance))
             return false;
 
         return appearance.EnabledMouseEvents.HasFlag(mouseEvent);
-    }
+    }*/
 }

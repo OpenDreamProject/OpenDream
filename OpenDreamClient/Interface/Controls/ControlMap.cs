@@ -9,6 +9,7 @@ using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Input;
+using Robust.Shared.Map;
 
 namespace OpenDreamClient.Interface.Controls;
 
@@ -99,11 +100,11 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
             return;
 
         var underMouse = _mouseInput.GetAtomUnderMouse(Viewport, e.RelativePixelPosition, e.GlobalPixelPosition);
-        UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, underMouse?.IconPosition ?? Vector2i.Zero);
+        UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, e.GlobalPixelPosition, underMouse?.IconPosition ?? Vector2i.Zero);
     }
 
     private void OnViewportMouseExitedEvent(GUIMouseHoverEventArgs e) {
-        UpdateAtomUnderMouse(null, Vector2.Zero, Vector2i.Zero);
+        UpdateAtomUnderMouse(null, Vector2.Zero, ScreenCoordinates.Invalid, Vector2i.Zero);
     }
 
     public void OnShowEvent() {
@@ -137,7 +138,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
         }
     }
 
-    private void UpdateAtomUnderMouse(ClientObjectReference? atom, Vector2 relativePos, Vector2i iconPos) {
+    private void UpdateAtomUnderMouse(ClientObjectReference? atom, Vector2 relativePos, ScreenCoordinates globalPos, Vector2i iconPos) {
         if (!_atomUnderMouse.Equals(atom)) {
             _entitySystemManager.Resolve(ref _appearanceSystem);
             var name = (atom != null) ? _appearanceSystem.GetNameUnformatted(atom.Value) : string.Empty;
@@ -149,7 +150,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
                 _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos);
             }
         } else if (atom.HasValue) {
-            _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos);
+            _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos);
         }
 
         _atomUnderMouse = atom;

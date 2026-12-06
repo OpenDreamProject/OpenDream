@@ -14,6 +14,7 @@ using Robust.Shared.Configuration;
 using Robust.Shared.Input;
 using Robust.Shared.Input.Binding;
 using Robust.Shared.Map;
+using OpenDreamClient.Interface.Controls;
 
 namespace OpenDreamClient.Input;
 
@@ -70,9 +71,9 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         CommandBinds.Unregister<MouseInputSystem>();
     }
 
-    public bool HandleViewportEvent(ScalingViewport viewport, GUIBoundKeyEventArgs args, ControlDescriptor descriptor) {
+    public bool HandleViewportEvent(ScalingViewport viewport, GUIBoundKeyEventArgs args, ControlDescriptor descriptor, ControlWindow? window) {
         if (args.State == BoundKeyState.Down)
-            return OnPress(viewport, args, descriptor);
+            return OnPress(viewport, args, descriptor, window);
         else
             return OnRelease(viewport, args);
     }
@@ -161,7 +162,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         return null;
     }
 
-    private bool OnPress(ScalingViewport viewport, GUIBoundKeyEventArgs args, ControlDescriptor descriptor) {
+    private bool OnPress(ScalingViewport viewport, GUIBoundKeyEventArgs args, ControlDescriptor descriptor, ControlWindow? window) {
         //either turf or atom was clicked, and it was a right-click, and the popup menu is enabled, and the right-click parameter is disabled
         if (args.Function == EngineKeyFunctions.UIRightClick && _dreamInterfaceManager.ShowPopupMenus && !descriptor.RightClick.Value) {
             _contextMenu.RepopulateEntities(viewport, args.RelativePosition, args.PointerLocation);
@@ -180,7 +181,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return false;
 
         var atom = underMouse.Value.Atom;
-        var clickParams = CreateClickParams(viewport, args, underMouse.Value.IconPosition); // If client.show_popup_menu is disabled, this will handle sending right clicks
+        var clickParams = CreateClickParams(viewport, args, underMouse.Value.IconPosition, descriptor, window); // If client.show_popup_menu is disabled, this will handle sending right clicks
 
         _selectedEntity = new(atom, args.PointerLocation, clickParams);
         return true;
@@ -252,7 +253,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         _clyde.SetCursor(viewport.CustomCursorShape);
     }
 
-    private ClickParams CreateClickParams(ScalingViewport viewport, GUIBoundKeyEventArgs args, Vector2i iconPos) {
+    private ClickParams CreateClickParams(ScalingViewport viewport, GUIBoundKeyEventArgs args, Vector2i iconPos, ControlDescriptor descriptor, ControlWindow? window) {
         bool right = args.Function == EngineKeyFunctions.UIRightClick;
         bool middle = args.Function == OpenDreamKeyFunctions.MouseMiddle;
         bool shift = _inputManager.IsKeyDown(Keyboard.Key.Shift);
@@ -261,7 +262,11 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         UIBox2i viewportBox = viewport.GetDrawBox();
         Vector2 screenLocPos = (args.RelativePixelPosition - viewportBox.TopLeft) / viewportBox.Size * viewport.ViewportSize;
         float screenLocY = viewport.ViewportSize.Y - screenLocPos.Y; // Flip the Y
-        ScreenLocation screenLoc = new ScreenLocation((int)screenLocPos.X, (int)screenLocY, 32); // TODO: icon_size other than 32
+        string mapControl = descriptor.Id.AsRaw();
+        if(window != null) {
+            mapControl = $"{window.Id.AsRaw()}.{mapControl}";
+        }
+        ScreenLocation screenLoc = new ScreenLocation((int)screenLocPos.X, (int)screenLocY, 32, mapControl); // TODO: icon_size other than 32
 
         // TODO: Take icon transformations into account for iconPos
         return new(screenLoc, right, middle, shift, ctrl, alt, iconPos.X, iconPos.Y);

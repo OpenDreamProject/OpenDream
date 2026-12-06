@@ -129,19 +129,28 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
         var clickParams = ConstructClickParams(e.Params);
 
+        DreamObjectAtom? location = null;
+        if (atom is DreamObjectTurf) {
+            location = atom;
+        } else if (atom is DreamObjectMovable) {
+            location = (atom as DreamObjectMovable)?.Loc;
+        } // TODO: Handle whatever it means for "or other control-specific info"
+
+        string? control = e.Params.ScreenLoc.MapControl;
+
         // Double click fires before the second Click() fires
         if (_timing.RealTime - connection.LastClickTime <= _doubleClickDelay) {
             connection.Client?.SpawnProc("DblClick", usr: usr,
                 new DreamValue(atom),
-                DreamValue.Null,
-                DreamValue.Null,
+                new DreamValue(location),
+                control != null ? new DreamValue(control) : DreamValue.Null, // DreamValue constructor for string doesn't accept null
                 new DreamValue(clickParams)).Dispose();
         }
 
         connection.Client?.SpawnProc("Click", usr: usr,
             new DreamValue(atom),
-            DreamValue.Null,
-            DreamValue.Null,
+            new DreamValue(location),
+            control != null ? new DreamValue(control) : DreamValue.Null, // DreamValue constructor for string doesn't accept null
             new DreamValue(clickParams)).Dispose();
 
         connection.LastClickTime = _timing.RealTime;

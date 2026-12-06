@@ -88,7 +88,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
             e.Function == EngineKeyFunctions.UIRightClick || e.Function == OpenDreamKeyFunctions.MouseMiddle) {
             _entitySystemManager.Resolve(ref _mouseInput);
 
-            if (_mouseInput.HandleViewportEvent(Viewport, e, ControlDescriptor)) {
+            if (_mouseInput.HandleViewportEvent(Viewport, e, ControlDescriptor, Window)) {
                 e.Handle();
             }
         }

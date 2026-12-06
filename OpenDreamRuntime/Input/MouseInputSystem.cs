@@ -270,7 +270,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
     private Objects.DreamObject? DetermineLocation(Objects.DreamObject atom) {
         Objects.DreamObject? location = null;
-        if (atom is DreamObjectTurf) {
+        if (atom is DreamObjectTurf) { // TODO: Stat turfs aren't turfs somehow?
             location = atom;
         } else if (atom is DreamObjectMovable) {
             location = (atom as DreamObjectMovable)?.Loc;

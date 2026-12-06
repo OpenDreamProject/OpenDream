@@ -41,6 +41,9 @@ public class SharedMouseInputSystem : EntitySystem {
     public sealed class StatClickedEvent(string atomRef, bool right, bool middle, bool shift, bool ctrl, bool alt)
         : EntityEventArgs, IAtomMouseEvent {
         public string AtomRef = atomRef; // TODO: Use ClientObjectReference
+
+        // TODO: icon-x and icon-y
+        // TODO: ScreenLoc doesn't appear at all in the click params
         public ClickParams Params { get; } = new(new(0, 0, 32), right, middle, shift, ctrl, alt, 0, 0);
     }
 

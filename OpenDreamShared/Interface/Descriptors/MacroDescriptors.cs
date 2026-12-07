@@ -43,14 +43,11 @@ public sealed partial class MacroDescriptor : ElementDescriptor {
 
     private string _command = default!;
     [DataField("command")]
-    public string Command
-    {
-        get {
-            return _command;
-        }
+    public string Command {
+        get => _command;
         private set {
             _command = value;
-            if(_command.StartsWith('"') && _command.EndsWith('"'))
+            if (_command.StartsWith('"') && _command.EndsWith('"'))
                 _command = _command.Substring(1, _command.Length - 2); //clip quotes
         }
     }

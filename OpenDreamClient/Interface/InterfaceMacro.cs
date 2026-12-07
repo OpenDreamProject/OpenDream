@@ -58,7 +58,7 @@ internal struct ParsedKeybind {
     public bool IsAny;
     public Key? Key;
 
-    private static Dictionary<string, Key> keyNameToKey = new Dictionary<string, Key>() {
+    private static readonly Dictionary<string, Key> _keyNameToKey = new() {
         {"A", Keyboard.Key.A},
         {"B", Keyboard.Key.B},
         {"C", Keyboard.Key.C},
@@ -164,7 +164,7 @@ internal struct ParsedKeybind {
         {"Capslock", Keyboard.Key.CapsLock},
     };
 
-        private static Dictionary<string, string> upperKeyToByond = new Dictionary<string, string>() {
+    private static readonly Dictionary<string, string> _upperKeyToByond = new() {
         {"NUMPAD0", "Numpad0"},
         {"NUMPAD1", "Numpad1"},
         {"NUMPAD2", "Numpad2"},
@@ -237,21 +237,22 @@ internal struct ParsedKeybind {
     };
 
     public static string UpperKeyToByond(string key) {
-        return upperKeyToByond.GetValueOrDefault(key, key);
+        return _upperKeyToByond.GetValueOrDefault(key, key);
     }
 
     private static Dictionary<Key, string>? keyToKeyName;
 
     public static Key KeyNameToKey(string key) {
-        return keyNameToKey.GetValueOrDefault(key, Keyboard.Key.Unknown);
+        return _keyNameToKey.GetValueOrDefault(key, Keyboard.Key.Unknown);
     }
 
     public static string? KeyToKeyName(Key key) {
         if (keyToKeyName == null) {
             keyToKeyName = new Dictionary<Key, string>();
-            foreach (KeyValuePair<string, Key> entry in keyNameToKey) {
+            foreach (KeyValuePair<string, Key> entry in _keyNameToKey) {
                 keyToKeyName[entry.Value] = entry.Key;
             }
+
             keyToKeyName[Keyboard.Key.NumpadEnter] = "Return"; // Byond maps both to just "Return"...
         }
 
@@ -303,7 +304,7 @@ internal struct ParsedKeybind {
         // If we haven't found a key and the first part is a modifier, treat it as the keybind instead of a modifier
         if (!foundKey) {
             string key = UpperKeyToByond(parts[0]);
-            switch(key) {
+            switch (key) {
                 case "Shift":
                     parsed.Key = KeyNameToKey(key);
                     parsed.Shift = false;

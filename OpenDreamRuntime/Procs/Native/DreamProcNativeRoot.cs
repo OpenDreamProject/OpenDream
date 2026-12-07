@@ -1429,11 +1429,15 @@ internal static class DreamProcNativeRoot {
             case 6: // Take the arguments and construct a matrix.
             case 0: // Since arguments are empty, this just creates an identity matrix.
                 matrix = bundle.ObjectTree.CreateObject<DreamObjectMatrix>(bundle.ObjectTree.Matrix);
-
                 matrix.InitSpawn(new DreamProcArguments(bundle.Arguments));
                 return new DreamValue(matrix);
             case 1: // Clone the matrix.
                 var firstArg = bundle.GetArgument(0, "a");
+                if (firstArg == DreamValue.Null) { // Identity matrix again
+                    matrix = bundle.ObjectTree.CreateObject<DreamObjectMatrix>(bundle.ObjectTree.Matrix);
+                    matrix.InitSpawn(new DreamProcArguments());
+                    return new DreamValue(matrix);
+                }
                 if (!firstArg.TryGetValueAsDreamObject<DreamObjectMatrix>(out var argObject)) // Expecting a matrix here
                     throw new ArgumentException($"/matrix() called with invalid argument '{firstArg}'");
                 matrix = DreamObjectMatrix.MatrixClone(bundle.ObjectTree, argObject);
@@ -1795,7 +1799,8 @@ internal static class DreamProcNativeRoot {
         }
 
         if(bundle.Arguments.Length == 3) {
-            var digits = Math.Max(bundle.GetArgument(1, "A").MustGetValueAsInteger(), 1);
+            bundle.GetArgument(1, "A").TryGetValueAsInteger(out var digits);
+            digits = Math.Max(digits, 1);
             var radix = bundle.GetArgument(2, "B").MustGetValueAsInteger();
             var intNum = (int)floatNum;
 

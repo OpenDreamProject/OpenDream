@@ -75,8 +75,12 @@ public sealed partial class DreamResourceManager {
         }
     }
 
-    public bool DoesFileExist(string resourcePath) {
+    public bool DoesFileExist(string? resourcePath) {
         return File.Exists(resourcePath);
+    }
+
+    public bool DoesDirectoryExist(string? path) {
+        return Directory.Exists(path);
     }
 
     public DreamResource LoadResource(string resourcePath) {

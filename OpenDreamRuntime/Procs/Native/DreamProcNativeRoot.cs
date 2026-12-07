@@ -444,6 +444,10 @@ internal static class DreamProcNativeRoot {
             return DreamValue.Null;
         }
 
+        if (bundle.ResourceManager.DoesDirectoryExist(filePath)) { // fexists also tests whether a directory exists
+            return DreamValue.True;
+        }
+
         return new DreamValue(bundle.ResourceManager.DoesFileExist(filePath) ? 1 : 0);
     }
 

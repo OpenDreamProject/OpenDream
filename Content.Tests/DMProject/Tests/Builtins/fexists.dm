@@ -1,12 +1,12 @@
 /proc/RunTest()
 	ASSERT(!fexists("fake/path.abc"))
 	ASSERT(!fexists("/notarealdir/"))
-#ifdef PARITY_TESTING
-	// Different CWD
-	ASSERT(fexists("environment.dmb"))
-	ASSERT(fexists("../Tests/"))
-#else
+#ifdef OPENDREAM
 	ASSERT(fexists("fexists.dm"))
 	ASSERT(fexists("../Builtins/"))
+#else
+	// Different CWD during parity testing
+	ASSERT(fexists("environment.dmb"))
+	ASSERT(fexists("./Tests/"))
 #endif
 	return

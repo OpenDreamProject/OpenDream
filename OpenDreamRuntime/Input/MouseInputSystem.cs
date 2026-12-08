@@ -66,11 +66,16 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
     private void OnAtomClicked(AtomClickedEvent e, EntitySessionEventArgs sessionEvent) {
         var connection = _dreamManager.GetConnectionBySession(sessionEvent.SenderSession);
+        if (connection.Client == null)
+            return;
+
         if (_dreamManager.GetFromClientReference(connection, e.ClickedAtom) is not DreamObjectAtom clicked)
             return;
 
-        HandleMouseUp(e, clicked, connection);
-        HandleAtomClick(e, clicked, connection);
+        if (HasMouseEventsEnabled(clicked, connection.Client, MouseEvents.Up))
+            HandleMouseUp(e, clicked, connection.Client, connection.Mob);
+        if (HasMouseEventsEnabled(clicked, connection.Client, MouseEvents.Click))
+            HandleAtomClick(e, clicked, connection.Client, connection.Mob);
     }
 
     private void OnMouseDrag(MouseDragEvent e, EntitySessionEventArgs sessionEvent) {
@@ -112,7 +117,12 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         if (_dreamManager.GetFromClientReference(connection, e.SrcAtom) is not DreamObjectAtom src)
             return;
 
-        HandleMouseUp(e, src, connection);
+        var over = (e.OverAtom != null)
+            ? _dreamManager.GetFromClientReference(connection, e.OverAtom.Value) as DreamObjectAtom
+            : null;
+
+        if (HasMouseEventsEnabled(src, connection.Client, MouseEvents.Up))
+            HandleMouseUp(e, over, connection.Client, connection.Mob);
 
         if (!HasMouseEventsEnabled(src, connection.Client, MouseEvents.Drop))
             return;
@@ -120,9 +130,6 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         var usr = connection.Mob;
         var clickParams = ConstructClickParams(e.Params);
         var srcLoc = DetermineLocation(src);
-        var over = (e.OverAtom != null)
-            ? _dreamManager.GetFromClientReference(connection, e.OverAtom.Value) as DreamObjectAtom
-            : null;
         var overLoc = (over != null)
             ? DetermineLocation(over)
             : null;
@@ -139,11 +146,15 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
     private void OnStatClicked(StatClickedEvent e, EntitySessionEventArgs sessionEvent) {
         var connection = _dreamManager.GetConnectionBySession(sessionEvent.SenderSession);
+        if (connection.Client == null)
+            return;
+
         using var atom = _refManager.LocateRef(e.AtomRef);
         if (!atom.TryGetValueAsDreamObject<DreamObjectAtom>(out var dreamObject))
             return;
 
-        HandleAtomClick(e, dreamObject, connection);
+        if (HasMouseEventsEnabled(dreamObject, connection.Client, MouseEvents.Click))
+            HandleAtomClick(e, dreamObject, connection.Client, connection.Mob);
     }
 
     private void OnMouseEntered(MouseEnteredEvent e, EntitySessionEventArgs sessionEvent) {
@@ -212,36 +223,24 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             new DreamValue(clickParams)).Dispose();
     }
 
-    private void HandleAtomClick(IAtomMouseEvent e, DreamObjectAtom atom, DreamConnection connection) {
-        if (connection.Client == null)
-            return;
-
-        if (!HasMouseEventsEnabled(atom, connection.Client, MouseEvents.Click))
-            return;
-
-        var usr = connection.Mob;
+    private void HandleAtomClick(IAtomMouseEvent e, DreamObjectAtom atom, DreamObjectClient client, DreamObjectMob? usr) {
         var clickParams = ConstructClickParams(e.Params);
         var location = DetermineLocation(atom);
 
-        connection.Client.SpawnProc("Click", usr: usr,
+        client.SpawnProc("Click", usr: usr,
             new DreamValue(atom),
             new DreamValue(location),
             ConstructControlValue(e.Params),
             new DreamValue(clickParams)).Dispose();
     }
 
-    private void HandleMouseUp(IAtomMouseEvent e, DreamObjectAtom atom, DreamConnection connection) {
-        if (connection.Client == null)
-            return;
-
-        if (!HasMouseEventsEnabled(atom, connection.Client, MouseEvents.Up))
-            return;
-
-        var usr = connection.Mob;
+    private void HandleMouseUp(IAtomMouseEvent e, DreamObjectAtom? atom, DreamObjectClient client, DreamObjectMob? usr) {
         var clickParams = ConstructClickParams(e.Params);
-        var location = DetermineLocation(atom);
+        var location = atom == null // Specifically for edgecase of dragging & releasing where there isn't an atom
+            ? null
+            : DetermineLocation(atom);
 
-        connection.Client.SpawnProc("MouseUp", usr: usr,
+        client.SpawnProc("MouseUp", usr: usr,
             new DreamValue(atom),
             new DreamValue(location),
             ConstructControlValue(e.Params),

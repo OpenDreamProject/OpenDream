@@ -109,10 +109,9 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
     public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ControlDescriptor descriptor, ControlWindow? window) {
         if (_selectedEntity?.IsDrag ?? false) {
             if (HasMouseEventsEnabled(atomRef, MouseEvents.Drag)) {
-                var overAtom = GetAtomUnderMouse(viewport, relativePos, globalPos);
                 // TODO: descriptor and window are always src control atm because it seems mouse events don't cross viewports?
                 var clickParams = CreateClickParams(viewport, relativePos, iconPos, descriptor, window);
-                RaiseNetworkEvent(new MouseDragEvent(atomRef, overAtom?.Atom, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));
+                RaiseNetworkEvent(new MouseDragEvent(_selectedEntity.Atom, atomRef, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));
             }
             return;
         }

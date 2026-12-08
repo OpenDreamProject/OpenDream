@@ -58,7 +58,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
     [ViewVariables] public Vector2i MaptextSize = MutableAppearance.Default.MaptextSize;
     [ViewVariables] public Vector2i MaptextOffset = MutableAppearance.Default.MaptextOffset;
     [ViewVariables] public string? Maptext = MutableAppearance.Default.Maptext;
-    [ViewVariables] public AtomMouseEvents EnabledMouseEvents;
+    [ViewVariables] public MouseEvents EnabledMouseEvents;
     [ViewVariables] public int MouseDragPointer = MutableAppearance.Default.MouseDragPointer;
     [ViewVariables] public bool MouseDropZone = MutableAppearance.Default.MouseDropZone;
     [ViewVariables] public int MouseOverPointer = MutableAppearance.Default.MouseOverPointer;
@@ -461,7 +461,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
                     break;
                 }
                 case IconAppearanceProperty.EnabledMouseEvents: {
-                    EnabledMouseEvents = (AtomMouseEvents)buffer.ReadByte();
+                    EnabledMouseEvents = (MouseEvents)buffer.ReadByte();
                     break;
                 }
                 case IconAppearanceProperty.MouseDragPointer: {

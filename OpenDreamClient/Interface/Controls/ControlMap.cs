@@ -145,12 +145,12 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
             Window?.SetStatus(name);
 
             if (_atomUnderMouse != null)
-                _mouseInput?.HandleAtomMouseExited(Viewport, _atomUnderMouse.Value);
+                _mouseInput?.HandleAtomMouseExited(Viewport, _atomUnderMouse.Value, ControlDescriptor, Window);
             if (atom != null) {
-                _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos);
+                _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos, ControlDescriptor, Window);
             }
         } else if (atom.HasValue) {
-            _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos);
+            _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, ControlDescriptor, Window);
         }
 
         _atomUnderMouse = atom;

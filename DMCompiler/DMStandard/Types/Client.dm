@@ -135,14 +135,17 @@
 		set name = ".center"
 		//TODO: walk(usr, 0)
 
+	proc/MouseDown(atom/object, location, control, params)
+		object.MouseDown(location, control, params)
+
+	proc/MouseUp(atom/object,location,control,params)
+		object.MouseUp(location,control,params)
+
 	proc/Click(atom/object, location, control, params)
 		object.Click(location, control, params)
 
 	proc/DblClick(atom/object, location, control, params)
 		object.DblClick(location,control,params)
-
-	proc/MouseDown(atom/object, location, control, params)
-		object.MouseDown(location, control, params)
 
 	proc/MouseDrag(atom/src_object,over_object,src_location,over_location,src_control,over_control,params)
 		src_object.MouseDrag(over_object,src_location,over_location,src_control,over_control,params)
@@ -158,9 +161,6 @@
 
 	proc/MouseMove(atom/object,location,control,params)
 		object.MouseMove(location,control,params)
-
-	proc/MouseUp(atom/object,location,control,params)
-		object.MouseUp(location,control,params)
 
 	proc/MouseWheel(atom/object,delta_x,delta_y,location,control,params)
 		set opendream_unimplemented = TRUE

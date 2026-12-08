@@ -75,10 +75,12 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         if (args.State == BoundKeyState.Down)
             return OnPress(viewport, args, descriptor, window);
         else
-            return OnRelease(viewport, args);
+            return OnRelease(viewport, args, descriptor, window);
     }
 
     public void HandleStatClick(string atomRef, bool isRight, bool isMiddle) {
+        // TODO: Check if MouseEvents.Click exists
+
         bool shift = _inputManager.IsKeyDown(Keyboard.Key.Shift);
         bool ctrl = _inputManager.IsKeyDown(Keyboard.Key.Control);
         bool alt = _inputManager.IsKeyDown(Keyboard.Key.Alt);
@@ -86,32 +88,37 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         RaiseNetworkEvent(new StatClickedEvent(atomRef, isRight, isMiddle, shift, ctrl, alt));
     }
 
-    public void HandleAtomMouseEntered(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos) {
+    public void HandleAtomMouseEntered(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ControlDescriptor descriptor, ControlWindow? window) {
         UpdateMouseCursor(viewport, atomRef);
-        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Enter)) // TODO: Check client too?
-            //return;
 
-        RaiseNetworkEvent(new MouseEnteredEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos)));
+        if (!HasMouseEventsEnabled(atomRef, MouseEvents.Entered))
+            return;
+
+        RaiseNetworkEvent(new MouseEnteredEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos, descriptor, window)));
     }
 
-    public void HandleAtomMouseExited(ScalingViewport viewport, ClientObjectReference atomRef) {
+    public void HandleAtomMouseExited(ScalingViewport viewport, ClientObjectReference atomRef, ControlDescriptor descriptor, ControlWindow? window) {
         UpdateMouseCursor(viewport, null);
-        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Exit)) // TODO: Check client too?
-            //return;
 
-        RaiseNetworkEvent(new MouseExitedEvent(atomRef, CreateClickParams(viewport, Vector2.Zero, Vector2i.Zero)));
+        if (!HasMouseEventsEnabled(atomRef, MouseEvents.Exited))
+            return;
+
+        RaiseNetworkEvent(new MouseExitedEvent(atomRef, CreateClickParams(viewport, Vector2.Zero, Vector2i.Zero, descriptor, window)));
     }
 
-    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos) {
-        //if (!HasMouseEventEnabled(atomRef, AtomMouseEvents.Move)) // TODO: Check client too?
-            //return;
-
-        if (!_selectedEntity?.IsDrag ?? false) {
-            RaiseNetworkEvent(new MouseMoveEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos)));
-        } else {
-            var overAtom = GetAtomUnderMouse(viewport, relativePos, globalPos);
-            RaiseNetworkEvent(new MouseDragEvent(atomRef, overAtom?.Atom, CreateClickParams(viewport, relativePos, iconPos)));
+    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ControlDescriptor descriptor, ControlWindow? window) {
+        if (_selectedEntity?.IsDrag ?? false) {
+            if (HasMouseEventsEnabled(atomRef, MouseEvents.Drag)) {
+                var overAtom = GetAtomUnderMouse(viewport, relativePos, globalPos);
+                // TODO: descriptor and window are always src control atm because it seems mouse events don't cross viewports?
+                var clickParams = CreateClickParams(viewport, relativePos, iconPos, descriptor, window);
+                RaiseNetworkEvent(new MouseDragEvent(atomRef, overAtom?.Atom, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));
+            }
+            return;
         }
+
+        if (HasMouseEventsEnabled(atomRef, MouseEvents.Move))
+            RaiseNetworkEvent(new MouseMoveEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos, descriptor, window)));
     }
 
     public (ClientObjectReference Atom, Vector2i IconPosition, bool IsScreen)? GetAtomUnderMouse(ScalingViewport viewport, Vector2 relativePos, ScreenCoordinates globalPos) {
@@ -190,12 +197,13 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
         _selectedEntity = new(atom, args.PointerLocation, clickParams);
 
-        RaiseNetworkEvent(new MouseDownEvent(atom, clickParams));
+        if (HasMouseEventsEnabled(atom, MouseEvents.Down|MouseEvents.DblClick))
+            RaiseNetworkEvent(new MouseDownEvent(atom, clickParams));
 
         return true;
     }
 
-    private bool OnRelease(ScalingViewport viewport, GUIBoundKeyEventArgs args) {
+    private bool OnRelease(ScalingViewport viewport, GUIBoundKeyEventArgs args, ControlDescriptor descriptor, ControlWindow? window) {
         if (_selectedEntity == null) {
             UpdateMouseCursor(viewport, null);
             return false;
@@ -203,9 +211,19 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
 
         var overAtom = GetAtomUnderMouse(viewport, args.RelativePixelPosition, args.PointerLocation);
         if (!_selectedEntity.IsDrag) {
-            RaiseNetworkEvent(new AtomClickedEvent(_selectedEntity.Atom, _selectedEntity.ClickParams));
+            if (HasMouseEventsEnabled(_selectedEntity.Atom, MouseEvents.Up|MouseEvents.Click))
+                RaiseNetworkEvent(new AtomClickedEvent(_selectedEntity.Atom, _selectedEntity.ClickParams));
         } else {
-            RaiseNetworkEvent(new AtomDraggedEvent(_selectedEntity.Atom, overAtom?.Atom, _selectedEntity.ClickParams));
+            if (HasMouseEventsEnabled(_selectedEntity.Atom, MouseEvents.Up|MouseEvents.Drop)) {
+                // It seems as though byond prefers new data but will fall back to original click data for iconPos
+                var iconPos = overAtom == null
+                    ? (_selectedEntity.ClickParams.IconX, _selectedEntity.ClickParams.IconY)
+                    : overAtom.Value.IconPosition;
+                // TODO: descriptor and window are always src control atm because it seems mouse events don't cross viewports?
+                var clickParams = CreateClickParams(viewport, args, iconPos, descriptor, window);
+                RaiseNetworkEvent(new AtomDroppedEvent(_selectedEntity.Atom, overAtom?.Atom, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));
+            }
+
         }
 
         _selectedEntity = null;
@@ -284,20 +302,33 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
     /// <see cref="CreateClickParams(OpenDreamClient.Interface.Controls.UI.ScalingViewport,Robust.Client.UserInterface.GUIBoundKeyEventArgs,Robust.Shared.Maths.Vector2i)"/>
     /// but without information about mouse/keyboard buttons
     /// </summary>
-    private ClickParams CreateClickParams(ScalingViewport viewport, Vector2 relativePos, Vector2i iconPos) {
+    private ClickParams CreateClickParams(ScalingViewport viewport, Vector2 relativePos, Vector2i iconPos, ControlDescriptor descriptor, ControlWindow? window) {
         UIBox2i viewportBox = viewport.GetDrawBox();
         Vector2 screenLocPos = (relativePos - viewportBox.TopLeft) / viewportBox.Size * viewport.ViewportSize;
         float screenLocY = viewport.ViewportSize.Y - screenLocPos.Y; // Flip the Y
-        ScreenLocation screenLoc = new ScreenLocation((int) screenLocPos.X, (int) screenLocY, 32); // TODO: icon_size other than 32
+        string mapControl = descriptor.Id.AsRaw();
+        if(window != null) {
+            mapControl = $"{window.Id.AsRaw()}.{mapControl}";
+        }
+        ScreenLocation screenLoc = new ScreenLocation((int) screenLocPos.X, (int) screenLocY, 32, mapControl); // TODO: icon_size other than 32
 
         // TODO: Take icon transformations into account for iconPos
         return new(screenLoc, false, false, false, false, false, iconPos.X, iconPos.Y);
     }
 
-    /*private bool HasMouseEventEnabled(ClientObjectReference atomRef, AtomMouseEvents mouseEvent) {
+    /// <summary>
+    /// Determines whether any of the <paramref name="mouseEvents"/> flags are enabled on either a client or the <paramref name="atomRef"/>.
+    /// </summary>
+    /// <param name="atomRef">The atom to check against.</param>
+    /// <param name="mouseEvents">The MouseEvent(s) like MouseDrop to check for.</param>
+    /// <returns>Whether any of the <paramref name="mouseEvents"/> flags are enabled.</returns>
+    private bool HasMouseEventsEnabled(ClientObjectReference atomRef, MouseEvents mouseEvents) {
+        if (_dreamInterfaceManager.ClientMouseEvents.HasFlag(mouseEvents))
+            return true;
+
         if (!_appearanceSystem.TryGetAppearance(atomRef, out var appearance))
             return false;
 
-        return appearance.EnabledMouseEvents.HasFlag(mouseEvent);
-    }*/
+        return appearance.EnabledMouseEvents.HasFlag(mouseEvents);
+    }
 }

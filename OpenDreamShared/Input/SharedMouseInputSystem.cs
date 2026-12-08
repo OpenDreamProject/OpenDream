@@ -31,10 +31,11 @@ public class SharedMouseInputSystem : EntitySystem {
     }
 
     [Serializable, NetSerializable]
-    public sealed class AtomDraggedEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams) : EntityEventArgs, IAtomMouseEvent {
+    public sealed class AtomDroppedEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams, string? srcControl) : EntityEventArgs, IAtomMouseEvent {
         public ClientObjectReference SrcAtom { get; } = srcAtom;
         public ClientObjectReference? OverAtom { get; } = over;
         public ClickParams Params { get; } = clickParams;
+        public string? SrcControl { get; } = srcControl;
     }
 
     [Serializable, NetSerializable]
@@ -72,9 +73,10 @@ public class SharedMouseInputSystem : EntitySystem {
     }
 
     [Serializable, NetSerializable]
-    public sealed class MouseDragEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams) : EntityEventArgs, IAtomMouseEvent {
+    public sealed class MouseDragEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams, string? srcControl) : EntityEventArgs, IAtomMouseEvent {
         public ClientObjectReference SrcAtom { get; } = srcAtom;
         public ClientObjectReference? OverAtom { get; } = over;
         public ClickParams Params { get; } = clickParams;
+        public string? SrcControl { get; } = srcControl;
     }
 }

@@ -41,7 +41,7 @@ public sealed partial class AtomManager {
 
     private readonly Dictionary<EntityUid, DreamObjectMovable> _entityToAtom = new();
     private readonly Dictionary<DreamObjectDefinition, MutableAppearance> _definitionAppearanceCache = new();
-    private readonly Dictionary<DreamObjectDefinition, AtomMouseEvents> _enabledMouseEvents = new();
+    private readonly Dictionary<DreamObjectDefinition, MouseEvents> _enabledMouseEvents = new();
 
     private ServerAppearanceSystem? AppearanceSystem {
         get {
@@ -735,28 +735,39 @@ public sealed partial class AtomManager {
         return appearance;
     }
 
-    public AtomMouseEvents GetEnabledMouseEvents(DreamObject atom) {
-        var def = atom.ObjectDefinition;
+    /// <summary>
+    /// Gets or creates a cached MouseEvents result that has procs defined for the <paramref name="target"/>.
+    /// </summary>
+    /// <param name="target">The object to check its definitions.</param>
+    /// <returns>MouseEvents flags that have procs defined for the <paramref name="target"/>.</returns>
+    public MouseEvents GetEnabledMouseEvents(DreamObject target) {
+        var def = target.ObjectDefinition;
 
         if (!_enabledMouseEvents.TryGetValue(def, out var mouseEvents)) {
             mouseEvents = 0;
 
             if (def.TryGetProc("MouseDown", out var mouseDownProc) && mouseDownProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Down;
+                mouseEvents |= MouseEvents.Down;
             if (def.TryGetProc("MouseUp", out var mouseUpProc) && mouseUpProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Up;
+                mouseEvents |= MouseEvents.Up;
+            if (def.TryGetProc("Click", out var mouseClickProc) && mouseClickProc is DMProc {Bytecode.Length: > 0})
+                mouseEvents |= MouseEvents.Click;
+            if (def.TryGetProc("DblClick", out var mouseDblClickProc) && mouseDblClickProc is DMProc {Bytecode.Length: > 0})
+                mouseEvents |= MouseEvents.DblClick;
             if (def.TryGetProc("MouseDrag", out var mouseDragProc) && mouseDragProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Drag;
-            if (def.TryGetProc("MouseEntered", out var mouseEnterProc) && mouseEnterProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Enter;
-            if (def.TryGetProc("MouseExited", out var mouseExitProc) && mouseExitProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Exit;
+                mouseEvents |= MouseEvents.Drag;
+            if (def.TryGetProc("MouseDrop", out var mouseDropProc) && mouseDropProc is DMProc {Bytecode.Length: > 0})
+                mouseEvents |= MouseEvents.Drop;
+            if (def.TryGetProc("MouseEntered", out var mouseEnteredProc) && mouseEnteredProc is DMProc {Bytecode.Length: > 0})
+                mouseEvents |= MouseEvents.Entered;
+            if (def.TryGetProc("MouseExited", out var mouseExitedProc) && mouseExitedProc is DMProc {Bytecode.Length: > 0})
+                mouseEvents |= MouseEvents.Exited;
             if (def.TryGetProc("MouseMove", out var mouseMoveProc) && mouseMoveProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Move;
+                mouseEvents |= MouseEvents.Move;
             if (def.TryGetProc("MouseWheel", out var mouseWheelProc) && mouseWheelProc is DMProc {Bytecode.Length: > 0})
-                mouseEvents |= AtomMouseEvents.Wheel;
+                mouseEvents |= MouseEvents.Wheel;
 
-            _enabledMouseEvents.Add(atom.ObjectDefinition, mouseEvents);
+            _enabledMouseEvents.Add(target.ObjectDefinition, mouseEvents);
         }
 
         return mouseEvents;

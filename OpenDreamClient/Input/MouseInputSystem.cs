@@ -189,12 +189,13 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return true;
         }
 
+        // If client.show_popup_menu is disabled, this will handle sending right clicks...
         var underMouse = GetAtomUnderMouse(viewport, args.RelativePixelPosition, args.PointerLocation);
         if (underMouse == null)
             return false;
 
         var atom = underMouse.Value.Atom;
-        var clickParams = CreateClickParams(viewport, args, underMouse.Value.IconPosition, descriptor, window); // If client.show_popup_menu is disabled, this will handle sending right clicks
+        var clickParams = CreateClickParams(viewport, args, underMouse.Value.IconPosition, descriptor, window);
 
         _selectedEntity = new(atom, args.PointerLocation, clickParams);
 
@@ -324,12 +325,12 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
     /// <param name="mouseEvents">The MouseEvent(s) like MouseDrop to check for.</param>
     /// <returns>Whether any of the <paramref name="mouseEvents"/> flags are enabled.</returns>
     private bool HasMouseEventsEnabled(ClientObjectReference atomRef, MouseEvents mouseEvents) {
-        if (_dreamInterfaceManager.ClientMouseEvents.HasFlag(mouseEvents))
+        if ((_dreamInterfaceManager.ClientMouseEvents & mouseEvents) != 0)
             return true;
 
         if (!_appearanceSystem.TryGetAppearance(atomRef, out var appearance))
             return false;
 
-        return appearance.EnabledMouseEvents.HasFlag(mouseEvents);
+        return (appearance.EnabledMouseEvents & mouseEvents) != 0;
     }
 }

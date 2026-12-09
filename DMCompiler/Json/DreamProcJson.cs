@@ -14,7 +14,6 @@ public sealed class ProcDefinitionJson {
     public required List<SourceInfoJson> SourceInfo { get; init; }
     public byte[]? Bytecode { get; init; }
 
-    public bool IsDmStandard { get; init; }
     public bool IsVerb { get; init; }
     public VerbSrc? VerbSrc { get; init; }
     public int? VerbRange { get; init; }

@@ -243,7 +243,6 @@ internal sealed class DMProc {
             SourceInfo = serializer.SourceInfo,
             Locals = (_localVariableNames.Count > 0) ? serializer.GetLocalVariablesJson() : null,
 
-            IsDmStandard = Location.InDMStandard,
             IsVerb = IsVerb,
             VerbSrc = VerbSrc,
             VerbRange = VerbRange,

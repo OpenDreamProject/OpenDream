@@ -88,27 +88,29 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         RaiseNetworkEvent(new StatClickedEvent(atomRef, isRight, isMiddle, shift, ctrl, alt));
     }
 
-    public void HandleAtomMouseEntered(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ControlDescriptor descriptor, ControlWindow? window) {
+    public void HandleAtomMouseEntered(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, bool anyPressed, ControlDescriptor descriptor, ControlWindow? window) {
         UpdateMouseCursor(viewport, atomRef);
 
-        if (!HasMouseEventsEnabled(atomRef, MouseEvents.Entered))
+        if (anyPressed || !HasMouseEventsEnabled(atomRef, MouseEvents.Entered))
             return;
 
         RaiseNetworkEvent(new MouseEnteredEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos, descriptor, window)));
     }
 
-    public void HandleAtomMouseExited(ScalingViewport viewport, ClientObjectReference atomRef, ControlDescriptor descriptor, ControlWindow? window) {
+    public void HandleAtomMouseExited(ScalingViewport viewport, ClientObjectReference atomRef, bool anyPressed, ControlDescriptor descriptor, ControlWindow? window) {
         UpdateMouseCursor(viewport, null);
 
-        if (!HasMouseEventsEnabled(atomRef, MouseEvents.Exited))
+        if (anyPressed || !HasMouseEventsEnabled(atomRef, MouseEvents.Exited))
             return;
 
         RaiseNetworkEvent(new MouseExitedEvent(atomRef, CreateClickParams(viewport, Vector2.Zero, Vector2i.Zero, descriptor, window)));
     }
 
-    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ControlDescriptor descriptor, ControlWindow? window) {
+    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ClientObjectReference? prevAtomRef, ControlDescriptor descriptor, ControlWindow? window) {
         if (_selectedEntity?.IsDrag ?? false) {
             if (HasMouseEventsEnabled(atomRef, MouseEvents.Drag)) {
+                if (atomRef.Equals(prevAtomRef) && !HasMouseEventsEnabled(atomRef, MouseEvents.Move))
+                    return; // Only if Move is defined do we update every tick
                 // TODO: descriptor and window are always src control atm because it seems mouse events don't cross viewports?
                 var clickParams = CreateClickParams(viewport, relativePos, iconPos, descriptor, window);
                 RaiseNetworkEvent(new MouseDragEvent(_selectedEntity.Atom, atomRef, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));

@@ -21,6 +21,7 @@ public sealed class DMProc : DreamProc {
     public readonly byte[] Bytecode;
 
     public readonly bool IsNullProc;
+    public readonly bool IsDMStandard;
     public IReadOnlyList<LocalVariableJson> LocalNames { get; }
     public readonly List<SourceInfoJson> SourceInfo;
     public readonly int LocalCount;
@@ -45,6 +46,7 @@ public sealed class DMProc : DreamProc {
         LocalCount = json.MaxVariableId;
         _maxStackSize = json.MaxStackSize;
         IsNullProc = CheckIfNullProc();
+        IsDMStandard = json.IsDmStandard;
 
         AtomManager = atomManager;
         DreamManager = dreamManager;

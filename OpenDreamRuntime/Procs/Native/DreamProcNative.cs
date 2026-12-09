@@ -236,7 +236,7 @@ internal static class DreamProcNative {
     private static void SetOverridableNativeProc(DreamObjectTree objectTree, TreeEntry type, NativeProc.HandlerFn func) {
         var nativeProc = objectTree.CreateNativeProc(type, func);
 
-        var proc = objectTree.World.ObjectDefinition.GetProc(nativeProc.Name);
+        var proc = type.ObjectDefinition.GetProc(nativeProc.Name);
         if (proc.SuperProc == null) { // This proc was never overriden so just replace it
             type.ObjectDefinition.SetProcDefinition(proc.Name, nativeProc.Id, replace: true);
             return;

@@ -138,6 +138,17 @@ internal static class DreamProcNative {
 
         objectTree.SetNativeProc(objectTree.Client, DreamProcNativeClient.NativeProc_SoundQuery);
 
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseDown);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseUp);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_Click);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_DblClick);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseDrag);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseMouseDrop);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseEntered);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseExited);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseMove);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseWheel);
+
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Add);
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Copy);
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Cut);

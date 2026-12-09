@@ -169,7 +169,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return;
 
         var usr = connection.Mob;
-        var clickParams = ConstructClickParams(e.Params);
+        var clickParams = ConstructClickParams(e.Params, false);
         var location = DetermineLocation(atom);
 
         connection.Client.SpawnProc("MouseEntered", usr: usr,
@@ -191,7 +191,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return;
 
         var usr = connection.Mob;
-        var clickParams = ConstructClickParams(e.Params);
+        var clickParams = ConstructClickParams(e.Params, false);
         var location = DetermineLocation(atom);
 
         connection.Client.SpawnProc("MouseExited", usr: usr,
@@ -213,7 +213,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return;
 
         var usr = connection.Mob;
-        var clickParams = ConstructClickParams(e.Params);
+        var clickParams = ConstructClickParams(e.Params, false);
         var location = DetermineLocation(atom);
 
         connection.Client.SpawnProc("MouseMove", usr: usr,
@@ -282,7 +282,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         return DreamValue.Null;
     }
 
-    private static string ConstructClickParams(ClickParams clickParams) {
+    private static string ConstructClickParams(ClickParams clickParams, bool leftClickFallback=true) {
         StringBuilder paramsBuilder = new StringBuilder(96); // Click param strings are typically ~86 chars with all modifiers held. 96 is 64*1.5
 
         // All of these parameters have been ordered with BYOND parity
@@ -290,7 +290,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         paramsBuilder.Append($"icon-x={clickParams.IconX.ToString()};");
         paramsBuilder.Append($"icon-y={clickParams.IconY.ToString()};");
 
-        string button;
+        string? button = null;
 
         // Handles setting left=1, right=1, or middle=1 mouse param
         if (clickParams.Right) {
@@ -299,7 +299,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         } else if (clickParams.Middle) {
             paramsBuilder.Append("middle=1;");
             button = "middle";
-        } else {
+        } else if (leftClickFallback) {
             paramsBuilder.Append("left=1;");
             button = "left";
         }
@@ -308,8 +308,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         if (clickParams.Ctrl) paramsBuilder.Append("ctrl=1;");
         if (clickParams.Shift) paramsBuilder.Append("shift=1;");
         if (clickParams.Alt) paramsBuilder.Append("alt=1;");
-
-        paramsBuilder.Append($"button={button};");
+        if (button != null) paramsBuilder.Append($"button={button};");
 
         // Screen loc
         paramsBuilder.Append($"screen-loc={clickParams.ScreenLoc.ToCoordinates()}");

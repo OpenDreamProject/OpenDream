@@ -22,8 +22,10 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
 
     private ControlDescriptorMap MapDescriptor => (ControlDescriptorMap)ElementDescriptor;
 
-    private ClientObjectReference? _atomUnderMouse;
+    private ClientObjectReference? _lastAtomUnderMouse;
+    private ClientObjectReference? _lastAtomEnteredUnderMouse;
     private Vector2i? _lastUnderMouseIconPos;
+    private ScreenCoordinates _lastUnderMouseGlobalPos;
     private bool _leftPressed = false;
     private bool _middlePressed = false;
     private bool _rightPressed = false;
@@ -99,6 +101,11 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
 
             if (_mouseInput?.HandleViewportEvent(Viewport, e, ControlDescriptor, Window) ?? false)
                 e.Handle();
+
+            if (!_leftPressed && !_rightPressed && !_middlePressed) {
+                // We want entered to maybe happen now
+                var underMouse = _mouseInput?.GetAtomUnderMouse(Viewport, e.RelativePixelPosition, _lastUnderMouseGlobalPos);
+                UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, _lastUnderMouseGlobalPos, underMouse?.IconPosition ?? Vector2i.Zero);
             }
         }
     }
@@ -151,25 +158,31 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
     }
 
     private void UpdateAtomUnderMouse(ClientObjectReference? atom, Vector2 relativePos, ScreenCoordinates globalPos, Vector2i iconPos) {
-        if (!_atomUnderMouse.Equals(atom)) {
+        bool anyPressed = _leftPressed || _middlePressed || _rightPressed;
+
+        if (!_lastAtomEnteredUnderMouse.Equals(atom)) {
             _entitySystemManager.Resolve(ref _appearanceSystem);
             var name = (atom != null) ? _appearanceSystem.GetNameUnformatted(atom.Value) : string.Empty;
             Window?.SetStatus(name);
-
-            bool anyPressed = _leftPressed || _middlePressed || _rightPressed;
-            if (_atomUnderMouse != null)
-                _mouseInput?.HandleAtomMouseExited(Viewport, _atomUnderMouse.Value, anyPressed, ControlDescriptor, Window);
-            if (atom != null)
+            if (_lastAtomEnteredUnderMouse != null) {
+                _mouseInput?.HandleAtomMouseExited(Viewport, _lastAtomEnteredUnderMouse.Value, anyPressed, ControlDescriptor, Window);
+                _lastAtomEnteredUnderMouse = null;
+            }
+            if (atom != null) {
                 _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos, anyPressed, ControlDescriptor, Window);
+                if (!anyPressed)
+                    _lastAtomEnteredUnderMouse = atom;
+            }
         }
         if (iconPos != _lastUnderMouseIconPos && atom.HasValue) { // Byond only sends each pixel movement
-            if (_atomUnderMouse.HasValue)
-                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, _atomUnderMouse.Value, ControlDescriptor, Window);
+            if (_lastAtomUnderMouse.HasValue)
+                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, _lastAtomUnderMouse.Value, anyPressed, ControlDescriptor, Window);
             else
-                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, null, ControlDescriptor, Window);
+                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, null, anyPressed, ControlDescriptor, Window);
         }
 
-        _atomUnderMouse = atom;
+        _lastAtomUnderMouse = atom;
         _lastUnderMouseIconPos = iconPos;
+        _lastUnderMouseGlobalPos = globalPos;
     }
 }

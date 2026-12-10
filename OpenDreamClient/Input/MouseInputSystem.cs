@@ -106,7 +106,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         RaiseNetworkEvent(new MouseExitedEvent(atomRef, CreateClickParams(viewport, Vector2.Zero, Vector2i.Zero, descriptor, window)));
     }
 
-    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ClientObjectReference? prevAtomRef, ControlDescriptor descriptor, ControlWindow? window) {
+    public void HandleAtomMouseMove(ScalingViewport viewport, Vector2 relativePos, ClientObjectReference atomRef, Vector2i iconPos, ScreenCoordinates globalPos, ClientObjectReference? prevAtomRef, bool anyPressed, ControlDescriptor descriptor, ControlWindow? window) {
         if (_selectedEntity?.IsDrag ?? false) {
             if (HasMouseEventsEnabled(atomRef, MouseEvents.Drag)) {
                 if (atomRef.Equals(prevAtomRef) && !HasMouseEventsEnabled(atomRef, MouseEvents.Move))
@@ -118,7 +118,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
             return;
         }
 
-        if (HasMouseEventsEnabled(atomRef, MouseEvents.Move))
+        if (!anyPressed && HasMouseEventsEnabled(atomRef, MouseEvents.Move))
             RaiseNetworkEvent(new MouseMoveEvent(atomRef, CreateClickParams(viewport, relativePos, iconPos, descriptor, window)));
     }
 

@@ -370,7 +370,7 @@ public enum BlendMode {
 }
 
 [Flags]
-public enum AppearanceFlags {
+public enum AppearanceFlags : int {
     None = 0,
     LongGlide = 1,
     ResetColor = 2,
@@ -387,7 +387,7 @@ public enum AppearanceFlags {
 }
 
 [Flags]
-public enum VisFlags {
+public enum VisFlags : byte {
     None = 0,
     InheritIcon = 1,
     InheritIconState = 2,

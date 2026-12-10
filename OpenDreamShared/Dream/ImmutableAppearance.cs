@@ -461,7 +461,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
                     break;
                 }
                 case IconAppearanceProperty.EnabledMouseEvents: {
-                    EnabledMouseEvents = (MouseEvents)buffer.ReadByte();
+                    EnabledMouseEvents = (MouseEvents)buffer.ReadInt16();
                     break;
                 }
                 case IconAppearanceProperty.MouseDragPointer: {
@@ -643,7 +643,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
         }
 
         if (Invisibility != MutableAppearance.Default.Invisibility) {
-            buffer.Write((byte)IconAppearanceProperty.Invisibility);
+            buffer.Write((sbyte)IconAppearanceProperty.Invisibility);
             buffer.Write(Invisibility);
         }
 
@@ -749,7 +749,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
 
         if (EnabledMouseEvents != MutableAppearance.Default.EnabledMouseEvents) {
             buffer.Write((byte)IconAppearanceProperty.EnabledMouseEvents);
-            buffer.Write((byte)EnabledMouseEvents);
+            buffer.Write((ushort)EnabledMouseEvents);
         }
 
         if (MouseDragPointer != MutableAppearance.Default.MouseDragPointer) {

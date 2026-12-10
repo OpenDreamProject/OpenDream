@@ -28,7 +28,6 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         SubscribeNetworkEvent<MouseEnteredEvent>(OnMouseEntered);
         SubscribeNetworkEvent<MouseExitedEvent>(OnMouseExited);
         SubscribeNetworkEvent<MouseMoveEvent>(OnMouseMove);
-
     }
 
     private void OnMouseDown(MouseDownEvent e, EntitySessionEventArgs sessionEvent) {
@@ -270,15 +269,16 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
     }
 
     /// <summary>
-    /// Simply puts the MapControl string from <paramref name="clickParams"/> into a DreamValue if its not null.
+    /// Simply puts the MapControl string from <paramref name="control"/> into a DreamValue if its not null.
     /// </summary>
-    /// <param name="clickParams">The MapControl string.</param>
+    /// <param name="control">The MapControl string.</param>
     /// <returns>A DreamValue that contains either the string for a MapControl or null.</returns>
     private static DreamValue ConstructControlValue(string? control) {
         // DreamValue constructor for string doesn't accept null, but we're allowing null
         if (control != null) {
             return new DreamValue(control);
         }
+
         return DreamValue.Null;
     }
 

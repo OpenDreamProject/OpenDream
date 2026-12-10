@@ -218,9 +218,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         } else {
             if (HasMouseEventsEnabled(_selectedEntity.Atom, MouseEvents.Up|MouseEvents.Drop)) {
                 // It seems as though byond prefers new data but will fall back to original click data for iconPos
-                var iconPos = overAtom == null
-                    ? (_selectedEntity.ClickParams.IconX, _selectedEntity.ClickParams.IconY)
-                    : overAtom.Value.IconPosition;
+                var iconPos = overAtom?.IconPosition ?? (_selectedEntity.ClickParams.IconX, _selectedEntity.ClickParams.IconY);
                 // TODO: descriptor and window are always src control atm because it seems mouse events don't cross viewports?
                 var clickParams = CreateClickParams(viewport, args, iconPos, descriptor, window);
                 RaiseNetworkEvent(new AtomDroppedEvent(_selectedEntity.Atom, overAtom?.Atom, clickParams, _selectedEntity.ClickParams.ScreenLoc.MapControl));
@@ -294,6 +292,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         if(window != null) {
             mapControl = $"{window.Id.AsRaw()}.{mapControl}";
         }
+
         ScreenLocation screenLoc = new ScreenLocation((int)screenLocPos.X, (int)screenLocY, 32, mapControl); // TODO: icon_size other than 32
 
         // TODO: Take icon transformations into account for iconPos
@@ -312,6 +311,7 @@ internal sealed partial class MouseInputSystem : SharedMouseInputSystem {
         if(window != null) {
             mapControl = $"{window.Id.AsRaw()}.{mapControl}";
         }
+
         ScreenLocation screenLoc = new ScreenLocation((int) screenLocPos.X, (int) screenLocY, 32, mapControl); // TODO: icon_size other than 32
 
         // TODO: Take icon transformations into account for iconPos

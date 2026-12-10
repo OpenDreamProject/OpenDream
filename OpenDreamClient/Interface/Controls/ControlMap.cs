@@ -26,9 +26,9 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
     private ClientObjectReference? _lastAtomEnteredUnderMouse;
     private Vector2i? _lastUnderMouseIconPos;
     private ScreenCoordinates _lastUnderMouseGlobalPos;
-    private bool _leftPressed = false;
-    private bool _middlePressed = false;
-    private bool _rightPressed = false;
+    private bool _leftPressed;
+    private bool _middlePressed;
+    private bool _rightPressed;
 
     protected override void UpdateElementDescriptor() {
         base.UpdateElementDescriptor();
@@ -94,7 +94,6 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
     private void OnViewportKeyBindEvent(GUIBoundKeyEventArgs e) {
         if (e.Function == EngineKeyFunctions.Use || e.Function == EngineKeyFunctions.TextCursorSelect ||
             e.Function == EngineKeyFunctions.UIRightClick || e.Function == OpenDreamKeyFunctions.MouseMiddle) {
-
             _leftPressed = e.Function == EngineKeyFunctions.Use && e.State == BoundKeyState.Down;
             _rightPressed = e.Function == EngineKeyFunctions.UIRightClick && e.State == BoundKeyState.Down;
             _middlePressed = e.Function == OpenDreamKeyFunctions.MouseMiddle && e.State == BoundKeyState.Down;
@@ -174,6 +173,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
                     _lastAtomEnteredUnderMouse = atom;
             }
         }
+
         if (iconPos != _lastUnderMouseIconPos && atom.HasValue) { // Byond only sends each pixel movement
             if (_lastAtomUnderMouse.HasValue)
                 _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, _lastAtomUnderMouse.Value, anyPressed, ControlDescriptor, Window);

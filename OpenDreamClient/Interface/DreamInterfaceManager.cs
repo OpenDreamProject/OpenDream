@@ -343,6 +343,7 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
         else {
             Cursors = new(_clyde); //reset to default
         }
+
         ClientMouseEvents = msg.ClientMouseEvents;
     }
 

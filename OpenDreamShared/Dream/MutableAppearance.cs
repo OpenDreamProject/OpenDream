@@ -370,7 +370,7 @@ public enum BlendMode {
 }
 
 [Flags]
-public enum AppearanceFlags : int {
+public enum AppearanceFlags {
     None = 0,
     LongGlide = 1,
     ResetColor = 2,

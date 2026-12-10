@@ -69,6 +69,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
         Viewport.OnKeyBindDown += OnViewportKeyBindEvent;
         Viewport.OnKeyBindUp += OnViewportKeyBindEvent;
         Viewport.OnMouseMove += OnViewportMouseMoveEvent;
+        Viewport.OnMouseEntered += OnViewportMouseEnteredEvent;
         Viewport.OnMouseExited += OnViewportMouseExitedEvent;
         Viewport.OnVisibilityChanged += (args) => {
             if (args.Visible) {
@@ -91,13 +92,12 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
     private void OnViewportKeyBindEvent(GUIBoundKeyEventArgs e) {
         if (e.Function == EngineKeyFunctions.Use || e.Function == EngineKeyFunctions.TextCursorSelect ||
             e.Function == EngineKeyFunctions.UIRightClick || e.Function == OpenDreamKeyFunctions.MouseMiddle) {
-            _entitySystemManager.Resolve(ref _mouseInput);
 
             _leftPressed = e.Function == EngineKeyFunctions.Use && e.State == BoundKeyState.Down;
             _rightPressed = e.Function == EngineKeyFunctions.UIRightClick && e.State == BoundKeyState.Down;
             _middlePressed = e.Function == OpenDreamKeyFunctions.MouseMiddle && e.State == BoundKeyState.Down;
 
-            if (_mouseInput.HandleViewportEvent(Viewport, e, ControlDescriptor, Window)) {
+            if (_mouseInput?.HandleViewportEvent(Viewport, e, ControlDescriptor, Window) ?? false)
                 e.Handle();
             }
         }
@@ -109,6 +109,10 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
 
         var underMouse = _mouseInput.GetAtomUnderMouse(Viewport, e.RelativePixelPosition, e.GlobalPixelPosition);
         UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, e.GlobalPixelPosition, underMouse?.IconPosition ?? Vector2i.Zero);
+    }
+
+    private void OnViewportMouseEnteredEvent(GUIMouseHoverEventArgs e) {
+        _entitySystemManager.Resolve(ref _mouseInput);
     }
 
     private void OnViewportMouseExitedEvent(GUIMouseHoverEventArgs e) {

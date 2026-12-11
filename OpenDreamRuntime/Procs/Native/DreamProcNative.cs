@@ -138,6 +138,17 @@ internal static class DreamProcNative {
 
         objectTree.SetNativeProc(objectTree.Client, DreamProcNativeClient.NativeProc_SoundQuery);
 
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseDown);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseUp);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_Click);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_DblClick);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseDrag);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseMouseDrop);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseEntered);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseExited);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseMove);
+        SetOverridableNativeProc(objectTree, objectTree.Client, DreamProcNativeClient.NativeProc_MouseWheel);
+
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Add);
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Copy);
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Cut);
@@ -225,7 +236,7 @@ internal static class DreamProcNative {
     private static void SetOverridableNativeProc(DreamObjectTree objectTree, TreeEntry type, NativeProc.HandlerFn func) {
         var nativeProc = objectTree.CreateNativeProc(type, func);
 
-        var proc = objectTree.World.ObjectDefinition.GetProc(nativeProc.Name);
+        var proc = type.ObjectDefinition.GetProc(nativeProc.Name);
         if (proc.SuperProc == null) { // This proc was never overriden so just replace it
             type.ObjectDefinition.SetProcDefinition(proc.Name, nativeProc.Id, replace: true);
             return;

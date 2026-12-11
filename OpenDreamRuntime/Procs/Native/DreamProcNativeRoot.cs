@@ -1389,13 +1389,17 @@ internal static class DreamProcNativeRoot {
         if (!valFactor.TryGetValueAsFloatCoerceNull(out var factor))
             throw new DMException($"lerp factor {valFactor} is not a num");
 
-        // TODO: Support non-num arguments like vectors
         if (valA.TryGetValueAsFloatCoerceNull(out var floatA) && valB.TryGetValueAsFloatCoerceNull(out var floatB)) {
             return new DreamValue(floatA + (floatB - floatA) * factor);
         }
 
+        if (valA.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorA) &&
+            valB.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorB)) {
+            return new DreamValue(vectorA.Lerp(vectorB, factor));
+        }
+
         // TODO: Change this to a type mismatch runtime once the other valid arg types are supported
-        throw new NotImplementedException($"lerp() currently only supports nums and null; got {valA} and {valB}");
+        throw new NotImplementedException($"lerp() currently only supports numbers, null, and vectors; got {valA} and {valB}");
     }
 
     [DreamProc("list2params")]

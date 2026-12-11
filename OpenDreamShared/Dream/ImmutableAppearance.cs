@@ -461,7 +461,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance> {
                     break;
                 }
                 case IconAppearanceProperty.EnabledMouseEvents: {
-                    EnabledMouseEvents = (MouseEvents)buffer.ReadInt16();
+                    EnabledMouseEvents = (MouseEvents)buffer.ReadUInt16();
                     break;
                 }
                 case IconAppearanceProperty.MouseDragPointer: {

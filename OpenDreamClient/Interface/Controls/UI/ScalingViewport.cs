@@ -147,6 +147,8 @@ public sealed partial class ScalingViewport : Control, IViewportControl {
 
     // Draw box in pixel coords to draw the viewport at.
     public UIBox2i GetDrawBox() {
+        EnsureViewportCreated();
+
         DebugTools.AssertNotNull(_viewport);
 
         var vpSize = _viewport!.Size;

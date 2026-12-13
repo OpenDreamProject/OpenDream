@@ -50,6 +50,16 @@ OpenDream makes use of an automated testing framework. You can run all tests for
 
 OpenDream's current code coverage data can be found [here](https://app.codecov.io/gh/OpenDreamProject/OpenDream). More info about code coverage is available on the aforementioned [wiki page](https://github.com/OpenDreamProject/OpenDream/wiki/Automated-Testing-&-Code-Coverage).
 
+## Benchmarks
+
+Runtime benchmarks live in `OpenDreamRuntime.Benchmark` and use [BenchmarkDotNet](https://benchmarkdotnet.org/). Run them in Release, picking benchmarks with `--filter`:
+
+```
+dotnet run --project OpenDreamRuntime.Benchmark -c Release -- --filter "*DreamValueBench*"
+```
+
+To add one, put a class in the folder that matches the namespace of the code it measures (`Objects/` for `OpenDreamRuntime.Objects`, the project root for `OpenDreamRuntime`), name it after that code with a `Bench` suffix, and mark it `[Virtual]`. A benchmark that needs a running world derives from `RuntimeBench`, which compiles `DMProject/environment.dme` and starts a server once per process. A change made for performance should include a benchmark comparing the old and new behaviour.
+
 ## Requests for Comment
 
 New features unrelated to BYOND parity go through an RFC process to solicit input from the wider community. The RFCs and more info on the RFC process can be found [here](https://github.com/OpenDreamProject/rfcs).

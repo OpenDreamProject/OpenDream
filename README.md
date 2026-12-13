@@ -58,7 +58,7 @@ Runtime benchmarks live in `OpenDreamRuntime.Benchmark` and use [BenchmarkDotNet
 dotnet run --project OpenDreamRuntime.Benchmark -c Release -- --filter "*DreamValueBench*"
 ```
 
-To add one, put a class in the folder that matches the namespace of the code it measures (`Objects/` for `OpenDreamRuntime.Objects`, the project root for `OpenDreamRuntime`), name it after that code with a `Bench` suffix, and mark it `[Virtual]`. A benchmark that needs a running world derives from `RuntimeBench`, which compiles `DMProject/environment.dme` and starts a server once per process. A change made for performance should include a benchmark comparing the old and new behaviour.
+To add one, put a class in the folder that matches the namespace of the code it measures (`Objects/` for `OpenDreamRuntime.Objects`, the project root for `OpenDreamRuntime`), name it after that code with a `Bench` suffix, and mark it `[Virtual]`. A benchmark that needs a running world derives from `RuntimeBench`, which compiles `DMProject/environment.dme` and starts a server once per process. Its world loads `DMProject/map.dmm`, a 100x100 map of walled rooms in two areas with 2,972 items (922 with a var edited on the map) and 100 mobs. A change made for performance should include a benchmark comparing the old and new behaviour.
 
 ## Requests for Comment
 

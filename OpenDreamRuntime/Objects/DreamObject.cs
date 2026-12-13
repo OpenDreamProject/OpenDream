@@ -476,6 +476,15 @@ public class DreamObject {
         throw new InvalidOperationException($"Subtraction cannot be done between {this} and {b}");
     }
 
+    // Unary -
+    [MustDisposeResource]
+    public virtual DreamValue OperatorNegate(DMProcState state) {
+        if (TryExecuteOperatorOverload(state, "operator-", new DreamProcArguments(), out var result))
+            return result;
+
+        return new DreamValue(0);
+    }
+
     // -=
     [MustDisposeResource]
     public virtual DreamValue OperatorRemove(DreamValue b) {

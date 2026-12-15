@@ -76,6 +76,7 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
 
     public bool ShowPopupMenus { get; private set; } = true;
     public int IconSize { get; private set; }
+    public MouseEvents ClientMouseEvents { get; private set; }
 
     private ViewRange _view = new(5);
 
@@ -342,6 +343,8 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
         else {
             Cursors = new(_clyde); //reset to default
         }
+
+        ClientMouseEvents = msg.ClientMouseEvents;
     }
 
     private void ShowPrompt(PromptWindow prompt) {
@@ -1057,6 +1060,7 @@ public interface IDreamInterfaceManager {
     public ViewRange View { get; }
     public bool ShowPopupMenus { get; }
     public int IconSize { get; }
+    public MouseEvents ClientMouseEvents { get; }
     public CursorHolder Cursors { get; }
 
     void Initialize();

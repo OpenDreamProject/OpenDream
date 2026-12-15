@@ -21,6 +21,7 @@ public sealed partial class DreamConnection {
     [Dependency] private DreamResourceManager _resourceManager = default!;
     [Dependency] private IEntitySystemManager _entitySystemManager = default!;
     [Dependency] private ISharedPlayerManager _playerManager = default!;
+    [Dependency] private AtomManager _atomManager = default!;
 
     private readonly ServerScreenOverlaySystem? _screenOverlaySystem;
     private readonly ServerClientImagesSystem? _clientImagesSystem;
@@ -187,7 +188,8 @@ public sealed partial class DreamConnection {
             IconSize = _dreamManager.WorldInstance.IconSize,
             View = Client!.View,
             ShowPopupMenus = Client!.ShowPopupMenus,
-            CursorResource = Client!.CursorIcon?.Id ?? 0
+            CursorResource = Client!.CursorIcon?.Id ?? 0,
+            ClientMouseEvents = _atomManager.GetEnabledMouseEvents(Client!)
         };
 
         Session?.Channel.SendMessage(msg);

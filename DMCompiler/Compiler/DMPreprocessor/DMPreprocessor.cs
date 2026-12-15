@@ -22,6 +22,7 @@ public sealed class DMPreprocessor(DMCompiler compiler, bool enableDirectives) :
     private bool _currentLineContainsNonWhitespace;
     private bool _canUseDirective = true;
     private readonly HashSet<string> _includedFiles = new(5120); // Capacity Note: TG peaks at 4860 at time of writing
+    private readonly HashSet<string> _multipleIncludeFiles = new();
     private readonly Stack<Token> _unprocessedTokens = new(8192); // Capacity Note: TG peaks at 6802 at time of writing
     private readonly List<Token> _expandedMacro = new(); // Reused List for assembling an expanded macro
 
@@ -199,11 +200,9 @@ public sealed class DMPreprocessor(DMCompiler compiler, bool enableDirectives) :
     // NB: Pushes files to a stack, so call in reverse order if you are
     // including multiple files.
     public void IncludeFile(string? includeDir, string file, bool isDMStandard, Location? includedFrom = null) {
-        string filePath = Path.Combine(includeDir ?? string.Empty, file);
-        filePath = filePath.Replace('\\', Path.DirectorySeparatorChar);
-        filePath = Path.GetFullPath(filePath); // Strips out path operators
+        string filePath = FullIncludePath(includeDir, file);
 
-        if (_includedFiles.Contains(filePath)) {
+        if (_includedFiles.Contains(filePath) && !_multipleIncludeFiles.Contains(filePath)) {
             compiler.Emit(WarningCode.FileAlreadyIncluded, includedFrom ?? Location.Internal, $"File \"{filePath}\" was already included");
             return;
         }
@@ -242,6 +241,12 @@ public sealed class DMPreprocessor(DMCompiler compiler, bool enableDirectives) :
                 PreprocessFile(includeDir, file, isDMStandard);
                 break;
         }
+    }
+
+    private static string FullIncludePath(string? includeDir, string file) {
+        string filePath = Path.Combine(includeDir ?? string.Empty, file);
+        filePath = filePath.Replace('\\', Path.DirectorySeparatorChar);
+        return Path.GetFullPath(filePath); // Strips out path operators
     }
 
     public void PreprocessFile(string? includeDir, string file, bool isDMStandard) {
@@ -621,6 +626,12 @@ public sealed class DMPreprocessor(DMCompiler compiler, bool enableDirectives) :
 
     private void HandlePragmaDirective() {
         Token warningNameToken = GetNextToken(true);
+        if (warningNameToken is { Type: TokenType.DM_Preproc_Identifier, Text: "multiple" }) {
+            DMPreprocessorLexer currentLexer = _lexerStack.Peek();
+            _multipleIncludeFiles.Add(FullIncludePath(currentLexer.IncludeDirectory, currentLexer.File));
+            return;
+        }
+
         WarningCode warningCode;
         switch(warningNameToken.Type) {
             case TokenType.DM_Preproc_Identifier: {

@@ -54,7 +54,7 @@ public class DreamObject {
     protected ServerVerbSystem? VerbSystem => ObjectDefinition.VerbSystem;
     protected ServerDreamParticlesSystem? ParticlesSystem => ObjectDefinition.ParticlesSystem;
 
-    protected Dictionary<string, DreamValue>? Variables;
+    protected DreamObjectVariables Variables;
 
 #if TOOLS
     protected ProfilerMemory? TracyMemoryId;
@@ -113,16 +113,11 @@ public class DreamObject {
         // Freeing up the slot for later reuse, as well as the .NET hard ref
         DreamRefManager.DeleteRef(RefId);
 
-        if (Variables != null) {
-            foreach (var varValue in Variables.Values) {
-                varValue.DecRef();
-            }
-        }
+        Variables.Clear();
 
         //we release all relevant information, making this a very tiny object
         Tag = null;
         Deleted = true;
-        Variables = null;
         _varsList?.DecRef();
         _varsList?.Delete();
         _varsList = null;
@@ -228,7 +223,7 @@ public class DreamObject {
                 value = (Tag != null) ? new(Tag) : DreamValue.Null;
                 return true;
             default:
-                var success = (Variables?.TryGetValue(varName, out value) is true) ||
+                var success = Variables.TryGetValue(varName, out value) ||
                                (ObjectDefinition.Variables.TryGetValue(varName, out value)) ||
                                (ObjectDefinition.GlobalVariables.TryGetValue(varName, out var globalIndex)) && ObjectDefinition.DreamManager.Globals.TryGetValue(globalIndex, out value);
 
@@ -281,11 +276,9 @@ public class DreamObject {
     public void SetVariableValue(string name, DreamValue value) {
         DebugTools.Assert(!Deleted, "Cannot call SetVariableValue() on a deleted object");
 
-        Variables ??= new(4);
         value.IncRef();
-        if (Variables.TryGetValue(name, out var oldValue))
+        if (Variables.Set(name, value, out var oldValue))
             oldValue.DecRef();
-        Variables[name] = value;
     }
 
     #endregion Variables

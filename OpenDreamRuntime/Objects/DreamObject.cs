@@ -207,12 +207,9 @@ public class DreamObject {
         return ObjectDefinition.Variables.Keys;
     }
 
-    /// <summary>
-    /// Returns a boolean value. The DreamValue outvar is IncRef'd.
-    /// </summary>
-    /// <param name="varName"></param>
-    /// <param name="value"></param>
-    /// <returns></returns>
+    /// <param name="varName">Name of the variable to attempt to read</param>
+    /// <param name="value">The value of the var if it exists. The caller owns a new reference to it, and must <see cref="DreamValue.DecRef"/> when finished with it.</param>
+    /// <returns>True if the var existed</returns>
     protected virtual bool TryGetVar(string varName, [MustDisposeResource] out DreamValue value) {
         switch (varName) {
             case "type":

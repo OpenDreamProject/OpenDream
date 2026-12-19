@@ -85,10 +85,6 @@ public sealed class OverlaysList(DreamObjectDefinition listDef, DreamObject owne
         return GetOverlaysArray(AtomManager.MustGetAppearance(owner)).Length;
     }
 
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private List<ImmutableAppearance> GetOverlaysList(MutableAppearance appearance) =>
         isUnderlays ? appearance.Underlays : appearance.Overlays;

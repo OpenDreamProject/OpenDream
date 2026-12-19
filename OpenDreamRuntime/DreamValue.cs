@@ -148,6 +148,7 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
 
         Unsafe.As<DreamObject>(_refValue).IncRef();
     }
+
     /// <summary>
     /// Decrements the reference count of the DreamObject. DreamValue.Null is a no-op.
     /// </summary>
@@ -308,6 +309,7 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
     public readonly bool TryGetValueAsDreamList([NotNullWhen(true)] out DreamList? list) {
         return TryGetValueAsDreamObject(out list);
     }
+
     public DreamList MustGetValueAsDreamList() {
         if (_refValue is not DreamList dl) {
             ThrowInvalidCastList();

@@ -172,16 +172,8 @@ public sealed class FiltersList(DreamObjectDefinition listDef, DreamObject owner
         });
     }
 
-    public override bool ContainsKey(DreamValue element) {
-        return Enumerate().Contains(element);
-    }
-
     public override int GetLength() {
         return GetAppearance().Filters.Length;
-    }
-
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
     }
 
     private ImmutableAppearance GetAppearance() {

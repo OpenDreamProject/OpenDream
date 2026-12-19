@@ -64,10 +64,6 @@ internal sealed class GlobalVarsList(DreamObjectDefinition listDef) : DreamList(
         }
     }
 
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
-    }
-
     public override void Add(DreamValue newElement) {
         throw new DMException("Cannot add to global.vars list.");
     }

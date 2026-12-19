@@ -86,8 +86,4 @@ public sealed class ClientVerbsList : DreamList {
     public override int GetLength() {
         return Verbs.Count;
     }
-
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
-    }
 }

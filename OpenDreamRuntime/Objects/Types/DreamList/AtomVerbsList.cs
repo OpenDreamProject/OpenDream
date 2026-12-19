@@ -97,8 +97,4 @@ public sealed class VerbsList(DreamObjectTree objectTree, AtomManager atomManage
 
         return appearance.Verbs;
     }
-
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
-    }
 }

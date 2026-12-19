@@ -49,10 +49,6 @@ internal sealed class ProcArgsList(DreamObjectDefinition listDef, ProcState stat
     public override int GetLength() {
         return state.ArgumentCount;
     }
-
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
-    }
 }
 
 // Savefile Dir List - always synced with Savefiles currentDir. Only stores keys.
@@ -108,9 +104,5 @@ public sealed class SavefileDirList(DreamObjectDefinition listDef, DreamObjectSa
 
     public override int GetLength() {
         return backedSaveFile.CurrentDir.Count;
-    }
-
-    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
-        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
     }
 }

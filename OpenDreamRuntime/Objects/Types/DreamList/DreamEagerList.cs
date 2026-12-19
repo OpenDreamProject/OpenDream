@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Procs;
 
@@ -117,7 +116,7 @@ public class DreamEagerList : DreamList {
         return [..Elements];
     }
 
-    public override List<DreamValue> GetKeysCollection() {
+    protected override List<DreamValue> GetKeysCollection() {
         return Elements;
     }
 

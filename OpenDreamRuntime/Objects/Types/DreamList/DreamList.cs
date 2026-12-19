@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Procs;
@@ -14,76 +13,27 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// Returns the flat contents of a list as an entire collection instead of enumeration. Some DreamList types can return direct references instead of a new collection.
 	/// </summary>
 	/// <returns>Either a direct reference to the internal backing List, or a new List from enumeration depending on the implementation.</returns>
-	public virtual List<DreamValue> GetKeysCollection() {
+	protected virtual List<DreamValue> GetKeysCollection() {
 		return CopyKeys();
-	}
-
-	/// <summary>
-	/// Returns an Element at a given Index (numeric) or Key (non-numeric)
-	/// </summary>
-	/// <param name="key"></param>
-	/// <returns></returns>
-	[MustDisposeResource] public virtual DreamValue GetElement(DreamValue key) {
-		if (key.TryGetValueAsInteger(out int keyInteger)) {
-			var value = Enumerate().ElementAt(keyInteger); //1-indexed
-
-			value.IncRef();
-			return value;
-		}
-
-		return DreamValue.Null;
 	}
 
     /// <summary>
     /// This takes a zero-index Index and returns the key at that location, if any.
     /// </summary>
-    /// <param name="index"></param>
-    /// <param name="element"></param>
-    /// <returns></returns>
-	public virtual bool TryGetElementByIndex(int index, [MustDisposeResource][NotNullWhen(true)] out DreamValue? element) {
-        element = Enumerate().ElementAtOrDefault(index);
-		if(element is null) {
-            return false;
-        }
-
-		element.Value.IncRef();
-		return true;
-	}
-
-	[MustDisposeResource] public virtual DreamValue MustGetElementByIndex(int index) {
-		var element = Enumerate().ElementAt(index);
-		element.IncRef();
-		return element;
-	}
+    [MustDisposeResource]
+    public abstract DreamValue GetElement(DreamValue key);
 
     /// <summary>
     /// Returns an associated Value using the given Key, if present. IncRefs the returned element.
     /// </summary>
-    /// <param name="key"></param>
-    /// <param name="element"></param>
-    /// <returns></returns>
 	public virtual bool TryGetElementByKey(DreamValue key, [MustDisposeResource] out DreamValue element) {
-        if(!IsAssociative) {
-            element = default;
-            return false;
-        }
-
-		Dictionary<DreamValue, DreamValue> pairs = GetLoosePairs();
-		if(!pairs.TryGetValue(key, out var value)) {
-			element = value;
-			return false;
-		}
-
-		element = value;
-		element.IncRef();
-		return true;
+        element = default;
+        return false;
 	}
 
 	/// <summary>
 	/// Returns whether or not the given element exists within the first dimension of the list.
 	/// </summary>
-	/// <param name="element"></param>
-	/// <returns></returns>
 	public virtual bool ContainsKey(DreamValue element) {
         return Enumerate().Contains(element);
     }
@@ -91,17 +41,13 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns the position of the given Element from within the Keys list.
 	/// </summary>
-	/// <param name="element"></param>
-	/// <param name="start"></param>
-	/// <param name="end"></param>
-	/// <returns></returns>
-	public abstract int FindIndex(DreamValue element, int start = 1, int end = 0);
+	public virtual int FindIndex(DreamValue element, int start = 1, int end = 0) {
+        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
+    }
 
 	/// <summary>
 	/// Returns if an element within the Keys list has an associated Value.
 	/// </summary>
-	/// <param name="key"></param>
-	/// <returns></returns>
 	public virtual bool ElementHasAssociation(DreamValue key) {
 		return false;
 	}
@@ -109,13 +55,11 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns the number of elements in the 1-dimensional portion of the list.
 	/// </summary>
-	/// <returns></returns>
 	public abstract int GetLength();
 
 	/// <summary>
 	/// Returns an Array of the 1-dimensional list elements.
 	/// </summary>
-	/// <returns></returns>
 	public virtual DreamValue[] ToArray() {
 		return Enumerate().ToArray();
 	}
@@ -123,20 +67,17 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns a new List containing the 1-dimensional elements of the list. Prefer EnumerateKeys() or ToArray() if possible.
 	/// </summary>
-	/// <returns></returns>
 	[Obsolete("Deprecated. Use Enumerate() or ToArray() instead.")]
 	public abstract List<DreamValue> CopyKeys();
 
 	/// <summary>
 	/// Returns an IEnumerable of the 1-dimensional elements of the list.
 	/// </summary>
-	/// <returns></returns>
 	public abstract IEnumerable<DreamValue> Enumerate();
 
 	/// <summary>
 	/// Returns a dictionary of key-value associations. Does not copy or include any elements without associations.
 	/// </summary>
-	/// <returns></returns>
 	public virtual Dictionary<DreamValue, DreamValue> GetTightPairs() {
 		if(!IsAssociative) {
 			return new Dictionary<DreamValue, DreamValue>();
@@ -148,7 +89,6 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns a Dictionary of key-value pairs. Any elements without an association are associated with DreamValue.Null.
 	/// </summary>
-	/// <returns></returns>
 	public virtual Dictionary<DreamValue, DreamValue> GetLoosePairs() {
 		return new(EnumerateLoosePairs());
 	}
@@ -156,7 +96,6 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns an enumerable of key-value associations. Elements without associations are included, associated with DreamValue.Null.
 	/// </summary>
-	/// <returns></returns>
 	public virtual IEnumerable<KeyValuePair<DreamValue, DreamValue>> EnumerateLoosePairs() {
         foreach (var key in Enumerate()) {
             if (TryGetElementByKey(key, out var associativeValue)) {
@@ -171,7 +110,6 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns an enumerable of key-value associations. Elements without associations are excluded.
 	/// </summary>
-	/// <returns></returns>
 	public virtual IEnumerable<KeyValuePair<DreamValue, DreamValue>> EnumerateTightPairs() {
         return Enumerable.Empty<KeyValuePair<DreamValue, DreamValue>>();
 	}
@@ -179,18 +117,11 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Set a key-value pair within a list.
 	/// </summary>
-	/// <param name="key"></param>
-	/// <param name="value"></param>
-	/// <param name="allowGrowth"></param>
 	public abstract void Set(DreamValue key, DreamValue value, bool allowGrowth = false);
 
 	/// <summary>
 	/// Set an element by numeric index. Unimplemented on most types of lists.
 	/// </summary>
-	/// <param name="index"></param>
-	/// <param name="element"></param>
-	/// <param name="allowGrowth"></param>
-	/// <exception cref="Exception"></exception>
 	public virtual void SetElementByIndex(DreamValue index, DreamValue element, bool allowGrowth = false) {
 		throw new Exception($"Unable to index list of type {ObjectDefinition.Type}");
 	}
@@ -198,24 +129,18 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Adds an Element to the Keys list if present.
 	/// </summary>
-	/// <param name="newElement"></param>
 	public abstract void Add(DreamValue newElement);
 
 	/// <summary>
 	/// Removes an Element from the Keys list if present.
 	/// </summary>
-	/// <param name="element"></param>
 	public abstract void Remove(DreamValue element);
 
 	/// <summary>
 	/// Removes all elements from index Start (Inclusive) to End (Exclusive). End 0 will cut everything up to and including the final element.
 	/// </summary>
-	/// <param name="start"></param>
-	/// <param name="end"></param>
 	public virtual void Cut(int start = 1, int end = 0) {
-        foreach (var key in Enumerate().ToArray()) {
-            Remove(key);
-        }
+        throw new DMException($"Cut() not implemented for type ({GetType().Name})");
     }
 
 	public virtual void Insert(int index, DreamValue value) {
@@ -229,9 +154,6 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	/// <summary>
 	/// Returns a shallow copy of the list (and associations) from index Start (Inclusive) to End (Exclusive) as a DreamList. End 0 will copy everything up to and including the final element.
 	/// </summary>
-	/// <param name="start"></param>
-	/// <param name="end"></param>
-	/// <returns></returns>
 	public virtual DantomList ToDantomList(int start = 1, int end = 0) {
 		if (start == 0)
             ++start; //start being 0 and start being 1 are equivalent
@@ -247,7 +169,7 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 			return new DantomList(ObjectDefinition, 0);
 
 		List<DreamValue> copyValues = keys.GetRange(start - 1, end - start);
-		Dictionary<DreamValue, DreamValue> associativeValues = GetTightPairs().ToDictionary();
+		Dictionary<DreamValue, DreamValue> associativeValues = GetTightPairs();
 
 		Dictionary<DreamValue, DreamValue>? newAssociativeValues = null;
 		if (IsAssociative) {

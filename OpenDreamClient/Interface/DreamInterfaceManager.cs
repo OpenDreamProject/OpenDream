@@ -974,8 +974,7 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
             WindowDescriptor descriptor = (WindowDescriptor)controlWindow.ElementDescriptor;
             descriptor.Focus = new DMFPropertyBool(args.Focused);
             if (args.Focused && MacroSets.TryGetValue(descriptor.Macro.AsRaw(), out var windowMacroSet)) {
-                _sawmill.Verbose($"Activating macroset {descriptor.Macro}");
-                windowMacroSet.SetActive();
+                InterfaceMacroSet.SetActive(_inputManager, windowMacroSet);
             }
         } else {
             _sawmill.Verbose($"window id was not found (probably a modal) but was {(args.Focused ? "focused" : "defocused")}");

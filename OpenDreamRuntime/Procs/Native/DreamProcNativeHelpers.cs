@@ -629,6 +629,8 @@ internal static partial class DreamProcNativeHelpers {
     public static string ToBase(int value, int radix) {
         if(radix > 36) {
             throw new ArgumentOutOfRangeException(nameof(radix), "radix is above 36");
+        } else if(radix < 2) {
+            throw new ArgumentOutOfRangeException(nameof(radix), "radix is below 2");
         }
 
         StringBuilder resString = new();

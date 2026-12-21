@@ -1340,10 +1340,12 @@ namespace OpenDreamRuntime.Procs {
         }
 
         public static ProcStatus Negate(DMProcState state) {
-            using var first = state.Pop();
-            float value = first.UnsafeGetValueAsFloat();
+            using var operand = state.Pop();
+            using var result = operand.TryGetValueAsDreamObject<DreamObject>(out var obj)
+                ? obj.OperatorNegate(state)
+                : new DreamValue(-operand.UnsafeGetValueAsFloat());
 
-            state.Push(new DreamValue(-value));
+            state.Push(result);
             return ProcStatus.Continue;
         }
 
@@ -2647,7 +2649,7 @@ namespace OpenDreamRuntime.Procs {
             using var controlStack = state.Pop();
             using var messageStack = state.Pop();
             using var receiverStack = state.Pop();
-            string control = controlStack.GetValueAsString();
+            string? control = controlStack.IsNull ? null : controlStack.MustGetValueAsString();
             string message = messageStack.Stringify();
             if (!receiverStack.TryGetValueAsDreamObject<DreamObject>(out var receiver))
                 return ProcStatus.Continue;

@@ -444,6 +444,10 @@ internal static class DreamProcNativeRoot {
             return DreamValue.Null;
         }
 
+        if (bundle.ResourceManager.DoesDirectoryExist(filePath)) { // fexists also tests whether a directory exists
+            return DreamValue.True;
+        }
+
         return new DreamValue(bundle.ResourceManager.DoesFileExist(filePath) ? 1 : 0);
     }
 
@@ -1385,13 +1389,17 @@ internal static class DreamProcNativeRoot {
         if (!valFactor.TryGetValueAsFloatCoerceNull(out var factor))
             throw new DMException($"lerp factor {valFactor} is not a num");
 
-        // TODO: Support non-num arguments like vectors
         if (valA.TryGetValueAsFloatCoerceNull(out var floatA) && valB.TryGetValueAsFloatCoerceNull(out var floatB)) {
             return new DreamValue(floatA + (floatB - floatA) * factor);
         }
 
+        if (valA.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorA) &&
+            valB.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorB)) {
+            return new DreamValue(vectorA.Lerp(vectorB, factor));
+        }
+
         // TODO: Change this to a type mismatch runtime once the other valid arg types are supported
-        throw new NotImplementedException($"lerp() currently only supports nums and null; got {valA} and {valB}");
+        throw new NotImplementedException($"lerp() currently only supports numbers, null, and vectors; got {valA} and {valB}");
     }
 
     [DreamProc("list2params")]
@@ -1429,11 +1437,15 @@ internal static class DreamProcNativeRoot {
             case 6: // Take the arguments and construct a matrix.
             case 0: // Since arguments are empty, this just creates an identity matrix.
                 matrix = bundle.ObjectTree.CreateObject<DreamObjectMatrix>(bundle.ObjectTree.Matrix);
-
                 matrix.InitSpawn(new DreamProcArguments(bundle.Arguments));
                 return new DreamValue(matrix);
             case 1: // Clone the matrix.
                 var firstArg = bundle.GetArgument(0, "a");
+                if (firstArg == DreamValue.Null) { // Identity matrix again
+                    matrix = bundle.ObjectTree.CreateObject<DreamObjectMatrix>(bundle.ObjectTree.Matrix);
+                    matrix.InitSpawn(new DreamProcArguments());
+                    return new DreamValue(matrix);
+                }
                 if (!firstArg.TryGetValueAsDreamObject<DreamObjectMatrix>(out var argObject)) // Expecting a matrix here
                     throw new ArgumentException($"/matrix() called with invalid argument '{firstArg}'");
                 matrix = DreamObjectMatrix.MatrixClone(bundle.ObjectTree, argObject);
@@ -1795,7 +1807,8 @@ internal static class DreamProcNativeRoot {
         }
 
         if(bundle.Arguments.Length == 3) {
-            var digits = Math.Max(bundle.GetArgument(1, "A").MustGetValueAsInteger(), 1);
+            bundle.GetArgument(1, "A").TryGetValueAsInteger(out var digits);
+            digits = Math.Max(digits, 1);
             var radix = bundle.GetArgument(2, "B").MustGetValueAsInteger();
             var intNum = (int)floatNum;
 

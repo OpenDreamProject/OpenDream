@@ -36,28 +36,6 @@ public class DantomList : DreamEagerList {
         base.HandleDeletion();
     }
 
-    public override DantomList ToDantomList(int start = 1, int end = 0) {
-        if (start == 0) ++start; //start being 0 and start being 1 are equivalent
-
-        if (end > Elements.Count + 1 || start > Elements.Count + 1) throw new DMException("list index out of bounds");
-        if (end == 0) end = Elements.Count + 1;
-        if (end <= start)
-            return new DantomList(ObjectDefinition, 0);
-
-        List<DreamValue> copyValues = Elements.GetRange(start - 1, end - start);
-
-        Dictionary<DreamValue, DreamValue>? associativeValues = null;
-        if (_associativeValues != null) {
-            associativeValues = new(end - start);
-            foreach (var key in copyValues) {
-                if (_associativeValues.TryGetValue(key, out var value))
-                    associativeValues[key] = value;
-            }
-        }
-
-        return new DantomList(ObjectDefinition, copyValues, associativeValues);
-    }
-
     public override IEnumerable<KeyValuePair<DreamValue, DreamValue>> EnumerateLoosePairs() {
         foreach (var value in Elements) {
             if (_associativeValues?.TryGetValue(value, out var associativeValue) is true) {

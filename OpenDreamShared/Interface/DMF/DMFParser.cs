@@ -27,8 +27,8 @@ public sealed class DMFParser(DMFLexer lexer, ISerializationManager serializatio
     /// <summary>
     /// Parse the command used in a global winset()
     /// </summary>
-    public static DMFWinSet? GlobalWinSet(string query, ISerializationManager serializer) {
-        var lexer = new DMFLexer(query);
+    public static DMFWinSet? GlobalWinSet(string key, string value, ISerializationManager serializer) {
+        var lexer = new DMFLexer($"{key}={value}");
         var parser = new DMFParser(lexer, serializer);
 
         parser.TryGetAttribute(out var winset);

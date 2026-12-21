@@ -88,6 +88,21 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
         throw new DMException($"Bad vector arguments {args.ToString()}");
     }
 
+    internal DreamObjectVector Lerp(DreamObjectVector other, float factor) {
+        return new DreamObjectVector(ObjectDefinition) {
+            X = LerpComponent(X, other.X, factor),
+            Y = LerpComponent(Y, other.Y, factor),
+            Is3D = Is3D || other.Is3D,
+            Z = LerpComponent(Z, other.Z, factor)
+        };
+
+        static double LerpComponent(double a, double b, float factor) => factor switch {
+            0 => a,
+            1 => b,
+            _ => a + (b - a) * factor
+        };
+    }
+
     #region Operators
 
     public override DreamValue OperatorAdd(DreamValue b, DMProcState state) {

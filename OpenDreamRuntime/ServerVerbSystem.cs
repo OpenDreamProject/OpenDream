@@ -3,6 +3,7 @@ using System.Linq;
 using DMCompiler.DM;
 using OpenDreamRuntime.Objects;
 using OpenDreamRuntime.Objects.Types;
+using OpenDreamRuntime.Procs.Native;
 using OpenDreamShared.Dream;
 using Robust.Server.Player;
 using Robust.Shared.Enums;
@@ -10,11 +11,11 @@ using Robust.Shared.Player;
 
 namespace OpenDreamRuntime;
 
-public sealed class ServerVerbSystem : VerbSystem {
-    [Dependency] private readonly DreamManager _dreamManager = default!;
-    [Dependency] private readonly AtomManager _atomManager = default!;
-    [Dependency] private readonly DreamObjectTree _objectTree = default!;
-    [Dependency] private readonly IPlayerManager _playerManager = default!;
+public sealed partial class ServerVerbSystem : VerbSystem {
+    [Dependency] private DreamManager _dreamManager = default!;
+    [Dependency] private AtomManager _atomManager = default!;
+    [Dependency] private DreamObjectTree _objectTree = default!;
+    [Dependency] private IPlayerManager _playerManager = default!;
 
     private readonly List<VerbInfo> _verbs = new();
     private readonly Dictionary<int, DreamProc> _verbIdToProc = new();
@@ -95,7 +96,8 @@ public sealed class ServerVerbSystem : VerbSystem {
             HiddenAttribute = (verb.Attributes & ProcAttributes.Hidden) == ProcAttributes.Hidden,
             ShowInPopupAttribute = (verb.Attributes & ProcAttributes.HidePopupMenu) == 0,
             Accessibility = verbAccessibility.Value,
-            Arguments = verbArguments
+            Arguments = verbArguments,
+            Range = verb.VerbRange ?? 0
         };
 
         verb.VerbId = _verbs.Count;
@@ -112,6 +114,9 @@ public sealed class ServerVerbSystem : VerbSystem {
     /// </summary>
     /// <param name="client">The client to update</param>
     public void UpdateClientVerbs(DreamObjectClient client) {
+        if (client.Connection.Session == null)
+            return;
+
         var verbs = client.ClientVerbs.Verbs;
         var verbIds = new List<int>(verbs.Count);
 
@@ -121,7 +126,7 @@ public sealed class ServerVerbSystem : VerbSystem {
             verbIds.Add(verb.VerbId!.Value);
         }
 
-        RaiseNetworkEvent(new UpdateClientVerbsEvent(verbIds), client.Connection.Session!);
+        RaiseNetworkEvent(new UpdateClientVerbsEvent(verbIds), client.Connection.Session);
     }
 
     private void OnPlayerStatusChanged(object? sender, SessionStatusEventArgs e) {
@@ -176,13 +181,13 @@ public sealed class ServerVerbSystem : VerbSystem {
         }
     }
 
-    private void RunVerb(DreamProc verb, string name, DreamObject? src, DreamConnection usr, params DreamValue[] arguments) {
+    private void RunVerb(DreamProc verb, string name, DreamObject src, DreamConnection usr, params DreamValue[] arguments) {
         using var _ = Profiler.BeginZone("DM Execution", color: (uint)Color.LightPink.ToArgb());
-        
+
         DreamThread.Run($"Execute {name} by {usr.Session!.Name}", async state => {
             await state.Call(verb, src, usr.Mob, arguments);
             return DreamValue.Null;
-        });
+        }).Dispose();
     }
 
     private void OnVerbExecuted(ExecuteVerbEvent msg, EntitySessionEventArgs args) {
@@ -241,19 +246,56 @@ public sealed class ServerVerbSystem : VerbSystem {
         }
 
         var verbInfo = _verbs[verb.VerbId.Value];
+        var verbAccessibility = verbInfo.Accessibility;
 
         // Check that "set src = ..." allows execution in this instance
-        switch (verbInfo.Accessibility) {
-            case VerbAccessibility.Usr:
+        switch (verbAccessibility) {
+            case VerbAccessibility.Usr: {
                 return src == connection.Mob;
-            case VerbAccessibility.InUsr:
+            }
+            case VerbAccessibility.InUsr: {
                 if (src is not DreamObjectMovable srcMovable)
                     return false;
 
                 return srcMovable.Loc == connection.Mob;
-            default:
-                // TODO: All the other kinds
+            }
+            case VerbAccessibility.UsrLoc: {
+                return connection.Mob?.Loc == src;
+            }
+            case VerbAccessibility.UsrGroup: {
+                // TODO implement mob.group
                 return true;
+            }
+            case VerbAccessibility.InWorld: {
+                return true;
+            }
+            case VerbAccessibility.View:
+            case VerbAccessibility.InView:
+            case VerbAccessibility.OView:
+            case VerbAccessibility.InOView:
+            case VerbAccessibility.Range:
+            case VerbAccessibility.InRange:
+            case VerbAccessibility.ORange:
+            case VerbAccessibility.InORange: {
+                if (src is not DreamObjectAtom srcAtom || connection.Mob is null)
+                    return false;
+
+                if (verbInfo.Range < 0)
+                    return false;
+
+                DantomList viewCollection;
+                if(verbAccessibility.IsRange()) {
+                    viewCollection = DreamProcNativeHelpers.HandleRange(connection.Mob, new(verbInfo.Range), !verbAccessibility.IsO());
+                } else { // TODO implement view
+                    viewCollection = DreamProcNativeHelpers.HandleRange(connection.Mob, new(verbInfo.Range), !verbAccessibility.IsO());
+                }
+
+                var inRange = viewCollection.ContainsKey(new(srcAtom));
+                viewCollection.DecRef();
+                return inRange;
+            }
+            default:
+                throw new NotImplementedException($"{Enum.GetName(verbInfo.Accessibility)} is not implemented on the runtime");
         }
     }
 }

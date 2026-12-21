@@ -63,7 +63,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
                 return;
             }
         } else if (arg1.TryGetValueAsDreamList(out var vectorList)) { // list(X, Y) or list(X, Y, Z)
-            var components = vectorList.GetValues();
+            var components = vectorList.CopyKeys();
 
             if (components.Count is 2 or 3 && components.All(v => v.Type == DreamValue.DreamValueType.Float)) {
                 X = components[0].UnsafeGetValueAsFloat();
@@ -85,7 +85,22 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
         }
 
         // TODO: Allow pixloc as an arg
-        throw new Exception($"Bad vector arguments {args.ToString()}");
+        throw new DMException($"Bad vector arguments {args.ToString()}");
+    }
+
+    internal DreamObjectVector Lerp(DreamObjectVector other, float factor) {
+        return new DreamObjectVector(ObjectDefinition) {
+            X = LerpComponent(X, other.X, factor),
+            Y = LerpComponent(Y, other.Y, factor),
+            Is3D = Is3D || other.Is3D,
+            Z = LerpComponent(Z, other.Z, factor)
+        };
+
+        static double LerpComponent(double a, double b, float factor) => factor switch {
+            0 => a,
+            1 => b,
+            _ => a + (b - a) * factor
+        };
     }
 
     #region Operators
@@ -147,11 +162,13 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             X *= scalar;
             Y *= scalar;
             Z *= scalar;
+            IncRef();
             return new DreamValue(this);
         } else if (b.TryGetValueAsDreamObject<DreamObjectVector>(out var right)) {
             X *= right.X;
             Y *= right.Y;
             Z *= right.Z;
+            IncRef();
             return new DreamValue(this);
         }
 
@@ -192,6 +209,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             X /= scalar;
             Y /= scalar;
             Z /= scalar;
+            IncRef();
             return new DreamValue(this);
         } else if (b.TryGetValueAsDreamObject<DreamObjectVector>(out var right)) {
             if (right.X == 0 || right.Y == 0 || (Is3D && right.Z == 0))
@@ -199,6 +217,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             X /= right.X;
             Y /= right.Y;
             Z = right.Z == 0 ? 0 : Z / right.Z;
+            IncRef();
             return new DreamValue(this);
         }
 
@@ -212,6 +231,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             Z += right.Z;
             Is3D = Is3D || right.Is3D;
 
+            IncRef();
             return new DreamValue(this);
         }
 
@@ -225,6 +245,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             Z -= right.Z;
             Is3D = Is3D || right.Is3D;
 
+            IncRef();
             return new DreamValue(this);
         }
 
@@ -255,20 +276,20 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
                 return true;
             default:
                 // Hide the base vars
-                throw new Exception($"Invalid vector variable \"{varName}\"");
+                throw new DMException($"Invalid vector variable \"{varName}\"");
         }
     }
 
     protected override void SetVar(string varName, DreamValue value) {
         switch (varName) {
             case "type":
-                throw new Exception("Cannot set type var");
+                throw new DMException("Cannot set type var");
             case "len":
                 var newLen = value.UnsafeGetValueAsFloat();
 
                 // Something like 2.3 actually isn't valid here; it doesn't cast to an int
                 if (!newLen.Equals(2f) && !newLen.Equals(3f)) {
-                    throw new Exception($"Invalid vector len {value}");
+                    throw new DMException($"Invalid vector len {value}");
                 }
 
                 Is3D = newLen.Equals(3f);
@@ -287,7 +308,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
                 break;
             default:
                 // Hide the base vars
-                throw new Exception($"Invalid vector variable \"{varName}\"");
+                throw new DMException($"Invalid vector variable \"{varName}\"");
         }
     }
 
@@ -303,9 +324,9 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             var length = list.GetLength();
 
             if (length >= 3) {
-                var x = list.GetValue(new(1));
-                var y = list.GetValue(new(2));
-                var z = list.GetValue(new(3));
+                using var x = list.GetElement(new(1));
+                using var y = list.GetElement(new(2));
+                using var z = list.GetElement(new(3));
 
                 vector = tree.CreateObject<DreamObjectVector>(tree.Vector);
                 vector.Initialize(new(x, y, z));
@@ -313,8 +334,8 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             }
 
             if (length == 2) {
-                var x = list.GetValue(new(1));
-                var y = list.GetValue(new(2));
+                using var x = list.GetElement(new(1));
+                using var y = list.GetElement(new(2));
 
                 vector = tree.CreateObject<DreamObjectVector>(tree.Vector);
                 vector.Initialize(new(x, y));
@@ -354,6 +375,10 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
         var vector = tree.CreateObject<DreamObjectVector>(tree.Vector);
         vector.Initialize(new(new(value.X), new(value.Y)));
         return vector;
+    }
+
+    public override string ToString() {
+        return Is3D ? $"vector({X},{Y},{Z})" : $"vector({X},{Y})";
     }
 
     // TODO: Operators, supports indexing and "most math"

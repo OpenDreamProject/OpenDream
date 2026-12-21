@@ -22,10 +22,10 @@
 	var/maptext_height = 32
 	var/maptext_x = 0
 	var/maptext_y = 0
-	var/mouse_over_pointer = 0 as opendream_unimplemented
-	var/mouse_drag_pointer = 0 as opendream_unimplemented
-	var/mouse_drop_pointer = 1 as opendream_unimplemented
-	var/mouse_drop_zone = 0 as opendream_unimplemented
+	var/mouse_over_pointer = 0 
+	var/mouse_drag_pointer = 0 
+	var/mouse_drop_pointer = 1 
+	var/mouse_drop_zone = 0 
 	var/mouse_opacity = 1
 	var/name = "image"
 	var/opacity = 0 as opendream_unimplemented
@@ -45,14 +45,14 @@
 	var/list/underlays = null
 	var/list/verbs as opendream_unimplemented
 	var/visibility = 1 as opendream_unimplemented
-	var/vis_flags = 0 as opendream_unimplemented
+	var/vis_flags = 0
 
 	var/bound_width as opendream_unimplemented
 	var/bound_height as opendream_unimplemented
 	var/x
 	var/y
 	var/z
-	var/list/vis_contents = list() as opendream_unimplemented
+	var/list/vis_contents
 
 	var/dir
 	var/icon

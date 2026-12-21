@@ -15,10 +15,16 @@ using DMCompiler.Compiler.DM.AST;
 using DMCompiler.DM.Builders;
 using DMCompiler.Json;
 using DMCompiler.Optimizer;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace DMCompiler;
 
 public class DMCompiler {
+    private static readonly EnumerationOptions DirectorySearchOptions = new() {
+        MatchCasing = MatchCasing.CaseInsensitive
+    };
+
     public readonly HashSet<WarningCode> UniqueEmissions = new();
     public readonly List<string> CompilerMessages = new();
     public DMCompilerSettings Settings;
@@ -28,13 +34,25 @@ public class DMCompiler {
     internal readonly DMObjectTree DMObjectTree;
     internal readonly DMProc GlobalInitProc;
     internal readonly BytecodeOptimizer BytecodeOptimizer;
+    internal DateTime CompileStartTime;
 
     private readonly Dictionary<WarningCode, ErrorLevel> _errorConfig;
     private readonly HashSet<string> _resourceDirectories = new();
     private string? _codeDirectory;
-    private DateTime _compileStartTime;
     private int _errorCount;
     private int _warningCount;
+
+    /// <summary>
+    /// A cache for case-insensitive directory searches.
+    /// Makes the assumption that directories aren't changing mid-compile.
+    /// </summary>
+    private readonly Dictionary<(string Directory, string Search), string[]> _searchedDirectories = new();
+
+    /// <summary>
+    /// A cache for case-insensitive file searches within directories.
+    /// Makes the assumption that files aren't changing mid-compile.
+    /// </summary>
+    private readonly Dictionary<(string Directory, string Search), string[]> _searchedDirectoryFiles = new();
 
     public DMCompiler() {
         DMCodeTree = new(this);
@@ -44,16 +62,14 @@ public class DMCompiler {
         _errorConfig = new Dictionary<WarningCode, ErrorLevel>(CompilerEmission.DefaultErrorConfig);
     }
 
-    public bool Compile(DMCompilerSettings settings) {
-        if (_compileStartTime != default)
+    public bool Compile(DMCompilerSettings settings) => Compile(settings, out _);
+
+    public bool Compile(DMCompilerSettings settings, [NotNullWhen(true)] out DreamCompiledJson? compiledDream) {
+        if (CompileStartTime != default)
             throw new Exception("Create a new DMCompiler to compile again");
 
-        UniqueEmissions.Clear();
         Settings = settings;
-        _resourceDirectories.Clear();
-        _errorCount = 0;
-        _warningCount = 0;
-        _compileStartTime = DateTime.Now;
+        CompileStartTime = DateTime.Now;
 
         //TODO: Only use InvariantCulture where necessary instead of it being the default
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -71,13 +87,15 @@ public class DMCompiler {
 
         var preprocessor = Preprocess(this, settings.Files, settings.MacroDefines);
         var successfulCompile = false;
+        compiledDream = null;
         if (preprocessor is not null && Compile(preprocessor)) {
             //Output file is the first file with the extension changed to .json
             string outputFile = Path.ChangeExtension(settings.Files[0], "json");
             List<DreamMapJson> maps = ConvertMaps(this, preprocessor.IncludedMaps);
 
             if (_errorCount == 0) {
-                var output = SaveJson(maps, preprocessor.IncludedInterface, outputFile);
+                compiledDream = CompileToJson(maps, preprocessor.IncludedInterface, outputFile);
+                var output = SaveJson(compiledDream, outputFile);
 
                 if (_errorCount == 0) {
                     successfulCompile = true;
@@ -91,7 +109,7 @@ public class DMCompiler {
             Console.WriteLine($"Compilation failed with {_errorCount} errors and {_warningCount} warnings");
         }
 
-        TimeSpan duration = DateTime.Now - _compileStartTime;
+        TimeSpan duration = DateTime.Now - CompileStartTime;
         Console.WriteLine($"Total time: {duration:mm\\:ss}");
 
         return successfulCompile;
@@ -108,6 +126,38 @@ public class DMCompiler {
         }
 
         _resourceDirectories.Add(dir);
+    }
+
+    /// <summary>
+    /// Perform a case-insensitive search for a directory within a directory.
+    /// Needed for case-sensitive filesystems which are common on Linux.
+    /// </summary>
+    /// <remarks>Results are cached for repeated searches.</remarks>
+    /// <param name="directory">The directory to search within</param>
+    /// <param name="searching">The name of the directory to find</param>
+    internal string[] SearchDirectories(string directory, string searching) {
+        if (!_searchedDirectories.TryGetValue((directory, searching), out var result)) {
+            result = Directory.GetDirectories(directory, searching, DirectorySearchOptions);
+            _searchedDirectories.Add((directory, searching), result);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Perform a case-insensitive search for a file within a directory.
+    /// Needed for case-sensitive filesystems which are common on Linux.
+    /// </summary>
+    /// <remarks>Results are cached for repeated searches.</remarks>
+    /// <param name="directory">The directory to search within</param>
+    /// <param name="searching">The name of the file to find</param>
+    internal string[] SearchFiles(string directory, string searching) {
+        if (!_searchedDirectoryFiles.TryGetValue((directory, searching), out var result)) {
+            result = Directory.GetFiles(directory, searching, DirectorySearchOptions);
+            _searchedDirectoryFiles.Add((directory, searching), result);
+        }
+
+        return result;
     }
 
     private DMPreprocessor? Preprocess(DMCompiler compiler, List<string> files, Dictionary<string, string>? macroDefines) {
@@ -127,11 +177,12 @@ public class DMCompiler {
                     return null;
                 }
 
-                string includeDir = Path.GetDirectoryName(files[i]);
+                string? includeDir = Path.GetDirectoryName(files[i]);
                 string fileName = Path.GetFileName(files[i]);
 
                 preproc.IncludeFile(includeDir, fileName, false);
-                compiler.AddResourceDirectory(includeDir, Location.Internal);
+                if (includeDir is not null)
+                    compiler.AddResourceDirectory(includeDir, Location.Internal);
             }
 
             // Adds the root of the DM project to FILE_DIR
@@ -160,8 +211,8 @@ public class DMCompiler {
                     result.Append(t.Text);
                 }
 
-                string outputDir = Path.GetDirectoryName(Settings.Files[0]);
-                string outputPath = Path.Combine(outputDir, "preprocessor_dump.dm");
+                string? outputDir = Path.GetDirectoryName(Settings.Files[0]);
+                string outputPath = Path.Combine(outputDir ?? string.Empty, "preprocessor_dump.dm");
 
                 File.WriteAllText(outputPath, result.ToString());
                 Console.WriteLine($"Preprocessor output dumped to {outputPath}");
@@ -175,13 +226,10 @@ public class DMCompiler {
         DMLexer dmLexer = new DMLexer("<unknown>", preprocessedTokens);
         DMParser dmParser = new DMParser(this, dmLexer);
 
-        VerbosePrint("Parsing");
+        VerbosePrint($"Parsing");
         DMASTFile astFile = dmParser.File();
 
-        DMASTFolder astSimplifier = new DMASTFolder();
-        VerbosePrint("Constant folding");
-        astSimplifier.FoldAst(astFile);
-
+        VerbosePrint($"Building code tree");
         DMCodeTreeBuilder dmCodeTreeBuilder = new(this);
         dmCodeTreeBuilder.BuildCodeTree(astFile);
 
@@ -192,7 +240,7 @@ public class DMCompiler {
     /// <returns> True if the warning was an error, false if not.</returns>
     public bool Emit(WarningCode code, Location loc, string message) {
         if (!_errorConfig.TryGetValue(code, out var level)) {
-            ForcedError(loc, $"Unknown warning code \"{code}\". Is it being used before the preprocessor has set it? Emission: \"{message}\"");
+            ForcedError(loc, $"Unknown warning code \"{code}\". Does it have a default error level? Emission: \"{message}\"");
             return true;
         }
 
@@ -212,15 +260,18 @@ public class DMCompiler {
                 break;
         }
 
-        if (Settings.StoreMessages)
+        if (Settings.StoreMessages) {
             if (CompilerMessages.Count < 1000)
                 CompilerMessages.Add(emission.ToString());
             else {
                 Settings.StoreMessages = false;
-                CompilerMessages.Add(new CompilerEmission(ErrorLevel.Warning, null, "No longer storing error messages due to excessive error counts.").ToString());
+                CompilerMessages.Add(new CompilerEmission(ErrorLevel.Warning, null,
+                    "No longer storing error messages due to excessive error counts.").ToString());
             }
+        }
+
         UniqueEmissions.Add(emission.Code);
-        Console.WriteLine(emission);
+        emission.WriteConsole();
         return level == ErrorLevel.Error;
     }
 
@@ -229,7 +280,7 @@ public class DMCompiler {
     /// Completely ignores the warning configuration. Use wisely!
     /// </summary>
     public void ForcedError(Location loc, string message) {
-        Console.WriteLine(new CompilerEmission(ErrorLevel.Error, loc, message).ToString());
+        new CompilerEmission(ErrorLevel.Error, loc, message).WriteConsole();
         _errorCount++;
     }
 
@@ -238,13 +289,13 @@ public class DMCompiler {
     /// Completely ignores the warning configuration. Use wisely!
     /// </summary>
     public void ForcedWarning(string message) {
-        Console.WriteLine(new CompilerEmission(ErrorLevel.Warning, Location.Internal, message).ToString());
+        new CompilerEmission(ErrorLevel.Warning, Location.Internal, message).WriteConsole();
         _warningCount++;
     }
 
     /// <inheritdoc cref="ForcedWarning(string)"/>
     public void ForcedWarning(Location loc, string message) {
-        Console.WriteLine(new CompilerEmission(ErrorLevel.Warning, loc, message).ToString());
+        new CompilerEmission(ErrorLevel.Warning, loc, message).WriteConsole();
         _warningCount++;
     }
 
@@ -262,11 +313,11 @@ public class DMCompiler {
         Emit(WarningCode.UnsupportedAccess, loc, message);
     }
 
-    public void VerbosePrint(string message) {
+    /// Print a message only if <see cref="DMCompilerSettings.Verbose"/> is true
+    public void VerbosePrint([InterpolatedStringHandlerArgument("")] ref VerbosePrintStringHandler message) {
         if (!Settings.Verbose) return;
 
-        TimeSpan duration = DateTime.Now - _compileStartTime;
-        Console.WriteLine($"{duration:mm\\:ss\\.fffffff}: {message}");
+        Console.WriteLine(message.GetFormattedText());
     }
 
     private List<DreamMapJson> ConvertMaps(DMCompiler compiler, List<string> mapPaths) {
@@ -290,7 +341,7 @@ public class DMCompiler {
         return maps;
     }
 
-    private string SaveJson(List<DreamMapJson> maps, string? interfaceFile, string outputFile) {
+    private DreamCompiledJson? CompileToJson(List<DreamMapJson> maps, string? interfaceFile, string outputFile) {
         if (!string.IsNullOrWhiteSpace(interfaceFile) &&
                 Path.GetDirectoryName(Path.GetFullPath(outputFile)) is { } interfaceDirectory) {
             interfaceFile = Path.GetRelativePath(interfaceDirectory, interfaceFile);
@@ -352,8 +403,16 @@ public class DMCompiler {
             compiledDream.GlobalProcs = DMObjectTree.GlobalProcs.Values.ToArray();
         }
 
-        // Successful serialization
         if (_errorCount == 0) {
+            return compiledDream;
+        }
+
+        return null;
+    }
+
+    private string SaveJson(DreamCompiledJson? compiledDream, string outputFile) {
+        // Successful serialization
+        if (_errorCount == 0 && compiledDream != null) {
             using var outputFileHandle = File.Create(outputFile);
 
             try {
@@ -374,6 +433,40 @@ public class DMCompiler {
     }
 }
 
+/// A custom interpolated string handler that helps prevent allocations in <see cref="DMCompiler.VerbosePrint"/> calls.
+/// Formatted strings won't be constructed at all when <see cref="DMCompilerSettings.Verbose"/> is false.
+[InterpolatedStringHandler]
+public ref struct VerbosePrintStringHandler {
+    private DefaultInterpolatedStringHandler _handler;
+    private readonly bool _enabled;
+
+    public VerbosePrintStringHandler(int literalLength, int formattedCount, DMCompiler compiler) {
+        _enabled = compiler.Settings.Verbose;
+        if (!_enabled)
+            return;
+
+        _handler = new DefaultInterpolatedStringHandler(literalLength, formattedCount);
+
+        var duration = DateTime.Now - compiler.CompileStartTime;
+        AppendLiteral(duration.ToString(@"mm\:ss\.fffffff"));
+        AppendLiteral(": ");
+    }
+
+    public void AppendLiteral(string value) {
+        if (_enabled)
+            _handler.AppendLiteral(value);
+    }
+
+    public void AppendFormatted<T>(T value) {
+        if (_enabled)
+            _handler.AppendFormatted(value);
+    }
+
+    public string GetFormattedText() {
+        return _enabled ? _handler.ToStringAndClear() : string.Empty;
+    }
+}
+
 public struct DMCompilerSettings {
     public required List<string> Files;
     public bool SuppressUnimplementedWarnings = false;
@@ -384,6 +477,7 @@ public struct DMCompilerSettings {
     public bool Verbose = false;
     public bool PrintCodeTree = false;
     public bool StoreMessages = false;
+
     public Dictionary<string, string>? MacroDefines = null;
 
     /// <summary> The value of the DM_VERSION macro </summary>

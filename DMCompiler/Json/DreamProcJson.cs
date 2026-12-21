@@ -7,6 +7,7 @@ public sealed class ProcDefinitionJson {
     public required string Name { get; init; }
     public ProcAttributes Attributes { get; init; }
 
+    public int MaxVariableId { get; init; }
     public int MaxStackSize { get; init; }
     public List<ProcArgumentJson>? Arguments { get; init; }
     public List<LocalVariableJson>? Locals { get; init; }
@@ -15,6 +16,7 @@ public sealed class ProcDefinitionJson {
 
     public bool IsVerb { get; init; }
     public VerbSrc? VerbSrc { get; init; }
+    public int? VerbRange { get; init; }
     public string? VerbName { get; init; }
     public string? VerbCategory { get; init; }
     public string? VerbDesc { get; init; }

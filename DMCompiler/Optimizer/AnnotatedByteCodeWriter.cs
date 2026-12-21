@@ -36,9 +36,9 @@ internal class AnnotatedByteCodeWriter(DMCompiler compiler) {
     public void WriteOpcode(DreamProcOpcode opcode, Location location) {
         _location = location;
         if (_currentMetadata is not null) {
-            if (_requiredArgIdx < _currentMetadata.Value.RequiredArgs.Count - 1) {
+            if (_requiredArgIdx < _currentMetadata.Value.RequiredArgs.Length - 1) {
                 compiler.ForcedError(location, "Expected argument");
-            } else if (_requiredArgIdx > _currentMetadata.Value.RequiredArgs.Count) {
+            } else if (_requiredArgIdx > _currentMetadata.Value.RequiredArgs.Length) {
                 compiler.ForcedError(location, "Unexpected argument count. Opcode arguments have likely been mishandled internally");
             }
         }
@@ -49,14 +49,14 @@ internal class AnnotatedByteCodeWriter(DMCompiler compiler) {
 
         // Goal here is to maintain correspondence between the raw bytecode and the annotated bytecode such that
         // the annotated bytecode can be used to generate the raw bytecode again.
-        _annotatedBytecode.Add(new AnnotatedBytecodeInstruction(opcode, metadata.StackDelta, location));
+        _annotatedBytecode.Add(new AnnotatedBytecodeInstruction(opcode, metadata, location));
 
         ResizeStack(metadata.StackDelta);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ValidateArgument(Location location, OpcodeArgType argType) {
-        if (_currentMetadata!.Value.RequiredArgs.Count == 0 || _requiredArgIdx >= _currentMetadata.Value.RequiredArgs.Count || _currentMetadata.Value.RequiredArgs[_requiredArgIdx] != argType) {
+        if (_currentMetadata!.Value.RequiredArgs.Length == 0 || _requiredArgIdx >= _currentMetadata.Value.RequiredArgs.Length || _currentMetadata.Value.RequiredArgs[_requiredArgIdx] != argType) {
             compiler.ForcedError(location, $"Expected {argType.ToString()} argument");
         }
 

@@ -159,7 +159,7 @@ internal sealed class World(Location location) : LValue(location, DreamPath.Worl
 }
 
 // Identifier of local variable
-internal sealed class Local(Location location, DMProc.LocalVariable localVar) : LValue(location, localVar.Type) {
+internal sealed class Local(Location location, DMProc.LocalVariable localVar, bool staticContext) : LValue(location, localVar.Type) {
     public DMProc.LocalVariable LocalVar { get; } = localVar;
 
     // TODO: non-const local var static typing
@@ -167,6 +167,14 @@ internal sealed class Local(Location location, DMProc.LocalVariable localVar) : 
 
     public override DMReference EmitReference(ExpressionContext ctx, string endLabel,
         ShortCircuitMode shortCircuitMode = ShortCircuitMode.KeepNull) {
+        // BYOND lets you reference a local var in a static context
+        // Actually using it is off the table though
+        if (staticContext) {
+            ctx.Compiler.Emit(WarningCode.BadExpression,
+                Location, $"Cannot use local \"{LocalVar.Name}\" in a static context");
+            return DMReference.Invalid;
+        }
+
         if (LocalVar.IsParameter) {
             return DMReference.CreateArgument(LocalVar.Id);
         } else {
@@ -191,6 +199,10 @@ internal sealed class Local(Location location, DMProc.LocalVariable localVar) : 
     }
 
     public override string GetNameof(ExpressionContext ctx) => LocalVar.Name;
+
+    public override void EmitPushIsSaved(ExpressionContext ctx) {
+        ctx.Proc.PushFloat(0);
+    }
 }
 
 // Identifier of field
@@ -209,10 +221,10 @@ internal sealed class Field(Location location, DMVariable variable, DMComplexVal
         }
     }
 
-    public void EmitPushIsSaved(DMProc proc) {
-        proc.PushReferenceValue(DMReference.Src);
-        proc.PushString(variable.Name);
-        proc.IsSaved();
+    public override void EmitPushIsSaved(ExpressionContext ctx) {
+        ctx.Proc.PushReferenceValue(DMReference.Src);
+        ctx.Proc.PushString(variable.Name);
+        ctx.Proc.IsSaved();
     }
 
     public override DMReference EmitReference(ExpressionContext ctx, string endLabel,

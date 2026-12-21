@@ -19,7 +19,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
 
             if (parameter.Value != null) { //Parameter has a default value
                 string afterDefaultValueCheck = proc.NewLabelName();
-                DMReference parameterRef = proc.GetLocalVariableReference(parameterName);
+                DMReference parameterRef = proc.GetLocalVariableReference(parameterName, parameter.Location);
 
                 //Don't set parameter to default if not null
                 proc.PushReferenceValue(parameterRef);
@@ -110,7 +110,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
     }
 
     private void ProcessStatementContinue(DMASTProcStatementContinue statementContinue) {
-        proc.Continue(statementContinue.Label);
+        proc.Continue(statementContinue.Location, statementContinue.Label);
     }
 
     private void ProcessStatementGoto(DMASTProcStatementGoto statementGoto) {
@@ -134,7 +134,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
     }
 
     private void ProcessStatementBreak(DMASTProcStatementBreak statementBreak) {
-        proc.Break(statementBreak.Label);
+        proc.Break(statementBreak.Location, statementBreak.Label);
     }
 
     private void ProcessStatementDel(DMASTProcStatementDel statementDel) {
@@ -197,7 +197,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
         }
 
         value.EmitPushValue(ExprContext);
-        proc.Assign(proc.GetLocalVariableReference(varDeclaration.Name));
+        proc.Assign(proc.GetLocalVariableReference(varDeclaration.Name, varDeclaration.Location));
         proc.Pop();
     }
 
@@ -223,12 +223,12 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
     }
 
     private void ProcessStatementIf(DMASTProcStatementIf statement) {
-        _exprBuilder.Emit(statement.Condition);
+        var condition = _exprBuilder.Create(statement.Condition);
 
         if (statement.ElseBody == null) {
             string endLabel = proc.NewLabelName();
 
-            proc.JumpIfFalse(endLabel);
+            condition.EmitBranch(ExprContext, endLabel, jumpWhen: false);
             proc.StartScope();
             ProcessBlockInner(statement.Body);
             proc.EndScope();
@@ -237,7 +237,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
             string elseLabel = proc.NewLabelName();
             string endLabel = proc.NewLabelName();
 
-            proc.JumpIfFalse(elseLabel);
+            condition.EmitBranch(ExprContext, elseLabel, jumpWhen: false);
 
             proc.StartScope();
             ProcessBlockInner(statement.Body);
@@ -359,12 +359,16 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
                         break;
                     }
                     case DMASTVarDeclExpression vd: {
-                        var initializer = statementFor.Expression1 != null ? _exprBuilder.Create(statementFor.Expression1) : null;
                         var declInfo = new ProcVarDeclInfo(vd.DeclPath.Path);
                         var identifier = new DMASTIdentifier(vd.Location, declInfo.VarName);
                         var outputVar = _exprBuilder.Create(identifier);
 
-                        ProcessStatementForType(vd.Location, initializer, outputVar, declInfo.TypePath, statementFor.Body);
+                        if (declInfo.TypePath == null) { // same as for(var/x [as types] in world)
+                            ProcessStatementForIn(outputVar, new World(vd.Location), statementFor);
+                        } else { // for(var/obj/x) loops through every /obj
+                            ProcessStatementForType(vd.Location, _exprBuilder.Create(vd), outputVar, declInfo.TypePath.Value, statementFor.Body);
+                        }
+
                         break;
                     }
                     case DMASTExpressionIn exprIn: {
@@ -378,14 +382,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
                         var outputVar = _exprBuilder.Create(outputExpr);
                         var list = _exprBuilder.Create(exprIn.RHS);
 
-                        if (outputVar is Local outputLocal) {
-                            outputLocal.LocalVar.ExplicitValueType = statementFor.DMTypes;
-                            if(outputLocal.LocalVar is DMProc.LocalConstVariable)
-                                compiler.Emit(WarningCode.WriteToConstant, outputExpr.Location, "Cannot change constant value");
-                        } else if (outputVar is Field { IsConst: true })
-                            compiler.Emit(WarningCode.WriteToConstant, outputExpr.Location, "Cannot change constant value");
-
-                        ProcessStatementForList(list, outputVar, null, statementFor.DMTypes, statementFor.Body);
+                        ProcessStatementForIn(outputVar, list, statementFor);
                         break;
                     }
                     default:
@@ -396,10 +393,11 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
         }
         proc.EndScope();
 
-        IEnumerable<DMASTVarDeclExpression> FindVarDecls(DMASTExpression expr) {
-            if (expr is DMASTVarDeclExpression p) {
+        IEnumerable<DMASTVarDeclExpression> FindVarDecls(DMASTExpression? expr) {
+            if (expr is null)
+                yield break;
+            if (expr is DMASTVarDeclExpression p)
                 yield return p;
-            }
 
             foreach (var leaf in expr.Leaves()) {
                 foreach(var decl in FindVarDecls(leaf)) {
@@ -420,10 +418,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
             string loopLabel = proc.NewLabelName();
             proc.LoopStart(loopLabel);
             {
-                if (comparator != null) {
-                    comparator.EmitPushValue(ExprContext);
-                    proc.BreakIfFalse();
-                }
+                comparator?.EmitBranch(ExprContext, loopLabel + "_end", jumpWhen: false);
 
                 ProcessBlockInner(body);
 
@@ -440,26 +435,39 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
         proc.EndScope();
     }
 
+    /// <summary>for(x [as types] in list)</summary>
+    private void ProcessStatementForIn(DMExpression outputVar, DMExpression list, DMASTProcStatementFor statementFor) {
+        if (outputVar is Local outputLocal) {
+            outputLocal.LocalVar.ExplicitValueType = statementFor.DMTypes;
+            if (outputLocal.LocalVar is DMProc.LocalConstVariable)
+                compiler.Emit(WarningCode.WriteToConstant, outputVar.Location, "Cannot change constant value");
+        } else if (outputVar is Field { IsConst: true }) {
+            compiler.Emit(WarningCode.WriteToConstant, outputVar.Location, "Cannot change constant value");
+        }
+
+        ProcessStatementForList(list, outputVar, null, statementFor.DMTypes, statementFor.Body);
+    }
+
     private void ProcessLoopAssignment(LValue lValue, LValue? assocValue = null, DMExpression? list = null) {
         if (lValue.CanReferenceShortCircuit()) { // TODO: If assocValue short circuits?
             string endLabel = proc.NewLabelName();
             string endLabel2 = proc.NewLabelName();
 
             DMReference outputRef = lValue.EmitReference(ExprContext, endLabel, DMExpression.ShortCircuitMode.PopNull);
-            proc.Enumerate(outputRef);
+            proc.Enumerate(outputRef, lValue.Location);
             proc.Jump(endLabel2);
 
             proc.AddLabel(endLabel);
-            proc.EnumerateNoAssign();
+            proc.EnumerateNoAssign(lValue.Location);
             proc.AddLabel(endLabel2);
         } else {
             if (assocValue != null && list != null) {
                 DMReference assocRef = assocValue.EmitReference(ExprContext, string.Empty);
                 DMReference outputRef = lValue.EmitReference(ExprContext, string.Empty);
-                proc.EnumerateAssoc(assocRef, outputRef);
+                proc.EnumerateAssoc(assocRef, outputRef, lValue.Location);
             } else {
                 DMReference outputRef = lValue.EmitReference(ExprContext, string.Empty);
-                proc.Enumerate(outputRef);
+                proc.Enumerate(outputRef, lValue.Location);
             }
         }
     }
@@ -536,9 +544,8 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
                     CheckType(DMValueType.Mob, DreamPath.Mob, ref doOr);
                     proc.AddLabel(afterTypeCheckExpr);
                     if (doOr) {
-                        proc.Not();
-                        proc.JumpIfFalse(afterTypeCheckIf);
-                        proc.Continue();
+                        proc.JumpIfTrue(afterTypeCheckIf);
+                        proc.Continue(lValue.Location);
                     }
 
                     proc.AddLabel(afterTypeCheckIf);
@@ -553,19 +560,12 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
         proc.DestroyEnumerator();
     }
 
-    private void ProcessStatementForType(Location location, DMExpression? initializer, DMExpression outputVar, DreamPath? type, DMASTProcBlockInner body) {
-        if (type == null) {
-            // This shouldn't happen, just to be safe
-            compiler.ForcedError(location,
-                "Attempted to create a type enumerator with a null type");
-            return;
-        }
-
-        if (compiler.DMObjectTree.TryGetTypeId(type.Value, out var typeId)) {
+    private void ProcessStatementForType(Location location, DMExpression? initializer, DMExpression outputVar, DreamPath type, DMASTProcBlockInner body) {
+        if (compiler.DMObjectTree.TryGetTypeId(type, out var typeId)) {
             proc.PushType(typeId);
             proc.CreateTypeEnumerator();
         } else {
-            compiler.Emit(WarningCode.ItemDoesntExist, location, $"Type {type.Value} does not exist");
+            compiler.Emit(WarningCode.ItemDoesntExist, location, $"Type {type} does not exist");
         }
 
         proc.StartScope();
@@ -654,8 +654,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
         proc.LoopStart(loopLabel);
         {
             proc.MarkLoopContinue(loopLabel);
-            _exprBuilder.Emit(statementWhile.Conditional);
-            proc.BreakIfFalse();
+            _exprBuilder.Create(statementWhile.Conditional).EmitBranch(ExprContext, loopLabel + "_end", jumpWhen: false);
 
             proc.StartScope();
             {
@@ -676,12 +675,11 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
             ProcessBlockInner(statementDoWhile.Body);
 
             proc.MarkLoopContinue(loopLabel);
-            _exprBuilder.Emit(statementDoWhile.Conditional);
-            proc.JumpIfFalse(loopEndLabel);
+            _exprBuilder.Create(statementDoWhile.Conditional).EmitBranch(ExprContext, loopEndLabel, jumpWhen: false);
             proc.LoopJumpToStart(loopLabel);
 
             proc.AddLabel(loopEndLabel);
-            proc.Break();
+            proc.Break(statementDoWhile.Conditional.Location);
         }
         proc.LoopEnd();
     }
@@ -863,7 +861,7 @@ internal sealed class DMProcBuilder(DMCompiler compiler, DMObject dmObject, DMPr
                 compiler.Emit(WarningCode.DuplicateVariable, param.Location, $"Duplicate var {param.Name}");
             }
 
-            proc.StartTry(catchLabel, proc.GetLocalVariableReference(param.Name));
+            proc.StartTry(catchLabel, proc.GetLocalVariableReference(param.Name, param.Location));
         } else {
             if (tryCatch.CatchParameter != null)
                 compiler.Emit(WarningCode.InvalidVarDefinition, tryCatch.CatchParameter.Location,

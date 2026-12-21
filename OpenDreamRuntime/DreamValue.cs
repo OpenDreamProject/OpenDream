@@ -1,6 +1,7 @@
 using Dependency = Robust.Shared.IoC.DependencyAttribute;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -9,18 +10,13 @@ using OpenDreamRuntime.Objects;
 using OpenDreamRuntime.Objects.Types;
 using OpenDreamRuntime.Resources;
 using OpenDreamShared.Dream;
-using Robust.Shared.Serialization;
-using Robust.Shared.Serialization.Manager;
-using Robust.Shared.Serialization.Markdown;
-using Robust.Shared.Serialization.Markdown.Validation;
-using Robust.Shared.Serialization.TypeSerializers.Interfaces;
-using OpenDreamRuntime.Procs.Native;
 using Robust.Shared.Utility;
+using DMCompiler.Bytecode;
 
 namespace OpenDreamRuntime;
 
 [JsonConverter(typeof(DreamValueJsonConverter))]
-public struct DreamValue : IEquatable<DreamValue> {
+public struct DreamValue : IDisposable, IEquatable<DreamValue> {
     public enum DreamValueType {
         // @formatter:off
         String        = 1,
@@ -139,6 +135,30 @@ public struct DreamValue : IEquatable<DreamValue> {
         }
     }
 
+    public void Dispose() {
+        DecRef();
+    }
+
+    /// <summary>
+    /// Increments the reference count of the DreamObject. DreamValue.Null is a no-op.
+    /// </summary>
+    public void IncRef() {
+        if (Type != DreamValueType.DreamObject || _refValue == null)
+            return;
+
+        Unsafe.As<DreamObject>(_refValue).IncRef();
+    }
+
+    /// <summary>
+    /// Decrements the reference count of the DreamObject. DreamValue.Null is a no-op.
+    /// </summary>
+    public void DecRef() {
+        if (Type != DreamValueType.DreamObject || _refValue == null)
+            return;
+
+        Unsafe.As<DreamObject>(_refValue).DecRef();
+    }
+
     [Obsolete("Deprecated. Use TryGetValueAsString() or MustGetValueAsString() instead.")]
     public string GetValueAsString() {
         return MustGetValueAsString();
@@ -189,7 +209,7 @@ public struct DreamValue : IEquatable<DreamValue> {
     /// <summary>
     /// Casts the DreamValue to a float without throwing exceptions. Useful where BYOND coerces non-numbers to 0.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining), Pure]
     public float UnsafeGetValueAsFloat() {
         return _floatValue;
     }
@@ -282,6 +302,10 @@ public struct DreamValue : IEquatable<DreamValue> {
         return false;
     }
 
+    public readonly bool TryGetValueAsDantomList([NotNullWhen(true)] out DantomList? list) {
+        return TryGetValueAsDreamObject(out list);
+    }
+
     public readonly bool TryGetValueAsDreamList([NotNullWhen(true)] out DreamList? list) {
         return TryGetValueAsDreamObject(out list);
     }
@@ -293,25 +317,6 @@ public struct DreamValue : IEquatable<DreamValue> {
         }
 
         return dl;
-    }
-
-    // TODO: Replace GetValueAsDreamList with GetValueAsIDreamList if possible. IDreamList isn't complete enough yet.
-    public readonly bool TryGetValueAsIDreamList([NotNullWhen(true)] out IDreamList? list) {
-        if (_refValue is IDreamList idl) {
-            list = idl;
-            return true;
-        }
-
-        list = null;
-        return false;
-    }
-
-    public IDreamList MustGetValueAsIDreamList() {
-        if (_refValue is IDreamList idl)
-            return idl;
-
-        ThrowInvalidCastList();
-        return null!;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -396,7 +401,20 @@ public struct DreamValue : IEquatable<DreamValue> {
         }
     }
 
-    public string Stringify() {
+    public string GetArticle(StringFormatEncoder.FormatSuffix article, ProcState? state = null) {
+        switch (Type) {
+            case DreamValueType.String:
+                return DreamObject.GetArticle(article, MustGetValueAsString(), null);
+            case DreamValueType.DreamObject: {
+                TryGetValueAsDreamObject(out var dreamObject);
+                return dreamObject?.GetArticle(article, state) ?? string.Empty;
+            }
+            default:
+                return "";
+        }
+    }
+
+    public string Stringify(ProcState? state = null) {
         switch (Type) {
             case DreamValueType.String:
                 return MustGetValueAsString();
@@ -433,7 +451,7 @@ public struct DreamValue : IEquatable<DreamValue> {
             case DreamValueType.DreamObject: {
                 TryGetValueAsDreamObject(out var dreamObject);
 
-                return dreamObject?.GetDisplayName() ?? string.Empty;
+                return dreamObject?.GetDisplayName(StringFormatEncoder.FormatSuffix.StringifyWithArticle, state) ?? string.Empty;
             }
             case DreamValueType.Appearance:
                 return string.Empty;
@@ -455,11 +473,19 @@ public struct DreamValue : IEquatable<DreamValue> {
             case DreamValueType.DreamObject: {
                 Debug.Assert(_refValue is DreamObject or null, "Failed to cast _refValue to DreamObject");
                 Debug.Assert(other._refValue is DreamObject or null, "Failed to cast other._refValue to DreamObject");
-                if (_refValue != null && Unsafe.As<DreamObject>(_refValue).Deleted)
+                var thisObj = Unsafe.As<DreamObject>(_refValue);
+                var otherObj = Unsafe.As<DreamObject>(other._refValue);
+                if (thisObj != null && thisObj.Deleted) {
                     _refValue = null;
-                if (other._refValue != null && Unsafe.As<DreamObject>(other._refValue).Deleted)
+                    thisObj = null;
+                }
+
+                if (otherObj != null && otherObj.Deleted) {
                     other._refValue = null;
-                break;
+                    otherObj = null;
+                }
+
+                return thisObj == otherObj;
             }
         }
 
@@ -485,11 +511,10 @@ public struct DreamValue : IEquatable<DreamValue> {
     }
 }
 
-#region Serialization
 
-public sealed class DreamValueJsonConverter : JsonConverter<DreamValue> {
-    [Dependency] private readonly DreamObjectTree _objectTree = default!;
-    [Dependency] private readonly DreamResourceManager _resourceManager = default!;
+public sealed partial class DreamValueJsonConverter : JsonConverter<DreamValue> {
+    [Dependency] private DreamObjectTree _objectTree = default!;
+    [Dependency] private DreamResourceManager _resourceManager = default!;
 
     public DreamValueJsonConverter() {
         IoCManager.InjectDependencies(this);
@@ -583,223 +608,3 @@ public sealed class DreamValueJsonConverter : JsonConverter<DreamValue> {
     }
 }
 
-// The following allows for serializing using DreamValues with ISerializationManager
-// Currently only implemented to the point that they can be used for DreamFilters
-
-public sealed class DreamValueDataNode(DreamValue value)
-    : DataNode<DreamValueDataNode>(NodeMark.Invalid, NodeMark.Invalid), IEquatable<DreamValueDataNode> {
-    public DreamValue Value { get; set; } = value;
-    public override bool IsEmpty => false;
-
-    public override DreamValueDataNode Copy() {
-        return new DreamValueDataNode(Value) {Tag = Tag, Start = Start, End = End};
-    }
-
-    public override DreamValueDataNode? Except(DreamValueDataNode node) {
-        return Value == node.Value ? null : Copy();
-    }
-
-    public override DreamValueDataNode PushInheritance(DreamValueDataNode node) {
-        return Copy();
-    }
-
-    public bool Equals(DreamValueDataNode? other) {
-        return Value == other?.Value;
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueStringSerializer : ITypeReader<string, DreamValueDataNode> {
-    public string Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<string>? instanceProvider = null) {
-        if (!node.Value.TryGetValueAsString(out var strValue))
-            throw new Exception($"Value {node.Value} was not a string");
-
-        return strValue;
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager, DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsString(out _))
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not a string");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueFloatSerializer : ITypeReader<float, DreamValueDataNode> {
-    public float Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<float>? instanceProvider = null) {
-        if (!node.Value.TryGetValueAsFloat(out var floatValue))
-            throw new Exception($"Value {node.Value} was not a float");
-
-        return floatValue;
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsFloat(out _))
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not a float");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueColorSerializer : ITypeReader<Color, DreamValueDataNode> {
-    public Color Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<Color>? instanceProvider = null) {
-        if (!node.Value.TryGetValueAsString(out var strValue) || !ColorHelpers.TryParseColor(strValue, out var color))
-            throw new Exception($"Value {node.Value} was not a color");
-
-        return color;
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsString(out var strValue) && ColorHelpers.TryParseColor(strValue, out _))
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not a color");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueMatrix3Serializer : ITypeReader<Matrix3x2, DreamValueDataNode> {
-    public Matrix3x2 Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<Matrix3x2>? instanceProvider = null) {
-        if (!node.Value.TryGetValueAsDreamObject<DreamObjectMatrix>(out var matrixObject))
-            throw new Exception($"Value {node.Value} was not a matrix");
-
-        // Matrix3 except not really because DM matrix is actually 3x2
-        matrixObject.GetVariable("a").TryGetValueAsFloat(out var a);
-        matrixObject.GetVariable("b").TryGetValueAsFloat(out var b);
-        matrixObject.GetVariable("c").TryGetValueAsFloat(out var c);
-        matrixObject.GetVariable("d").TryGetValueAsFloat(out var d);
-        matrixObject.GetVariable("e").TryGetValueAsFloat(out var e);
-        matrixObject.GetVariable("f").TryGetValueAsFloat(out var f);
-        return new Matrix3x2(a, d, b, e, c, f);
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsDreamObject<DreamObjectMatrix>(out _))
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not a matrix");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueIconSerializer : ITypeReader<int, DreamValueDataNode> {
-    private readonly DreamResourceManager _dreamResourceManager = IoCManager.Resolve<DreamResourceManager>();
-
-    public int Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<int>? instanceProvider = null) {
-        if (!_dreamResourceManager.TryLoadIcon(node.Value, out var icon))
-            throw new Exception($"Value {node.Value} was not a valid IconResource type");
-
-        return icon.Id;
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (_dreamResourceManager.TryLoadIcon(node.Value, out _))
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not an Icon");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueFlagsSerializer : ITypeReader<short, DreamValueDataNode> {
-    public short Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<short>? instanceProvider = null) {
-        return (short) node.Value.MustGetValueAsInteger();
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsInteger(out int val) && val < short.MaxValue)
-            return new ValidatedValueNode(node);
-
-        return new ErrorNode(node, $"Value {node.Value} is not a valid flag set");
-    }
-}
-
-[TypeSerializer]
-public sealed class DreamValueColorMatrixSerializer : ITypeReader<ColorMatrix, DreamValueDataNode>, ITypeCopyCreator<ColorMatrix> {
-    public ColorMatrix Read(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null,
-        ISerializationManager.InstantiationDelegate<ColorMatrix>? instanceProvider = null) {
-        if (node.Value.TryGetValueAsString(out var maybeColorString)) {
-            if (ColorHelpers.TryParseColor(maybeColorString, out Color basicColor)) {
-                return new ColorMatrix(basicColor);
-            }
-        } else if (node.Value.TryGetValueAsDreamList(out var matrixList)) {
-            if (DreamProcNativeHelpers.TryParseColorMatrix(matrixList, out ColorMatrix matrix)) {
-                return matrix;
-            }
-        }
-
-        throw new Exception($"Value {node.Value} was not a color matrix");
-    }
-
-    public ValidationNode Validate(ISerializationManager serializationManager,
-        DreamValueDataNode node,
-        IDependencyCollection dependencies,
-        ISerializationContext? context = null) {
-        if (node.Value.TryGetValueAsDreamList(out var _))
-            return new ValidatedValueNode(node);
-        //TODO: Improve validation
-        return new ErrorNode(node, $"Value {node.Value} is not a color matrix");
-    }
-
-    public ColorMatrix CreateCopy(ISerializationManager serializationManager, ColorMatrix source,
-        IDependencyCollection dependencies,
-        SerializationHookContext hookCtx,
-        ISerializationContext? context = null) {
-        return new(source);
-    }
-}
-
-#endregion Serialization

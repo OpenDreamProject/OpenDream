@@ -34,13 +34,14 @@
 	var/connection
 	var/computer_id = 0
 	var/tick_lag = 0 as opendream_unimplemented
+	var/authenticate = TRUE as opendream_unimplemented // TODO: auth.mode CVar
 
 	var/timezone
 
 	var/script as opendream_unimplemented
 	var/color = 0 as opendream_unimplemented
 	var/control_freak as opendream_unimplemented
-	var/mouse_pointer_icon as opendream_unimplemented
+	var/mouse_pointer_icon
 	var/preload_rsc = 1 as opendream_unimplemented
 	var/fps = 0 as opendream_unimplemented
 	var/dir = NORTH as opendream_unimplemented
@@ -63,14 +64,14 @@
 				break
 
 		if (mob == null) // No existing mob, create a default one
-			mob = new world.mob(locate(1,1,1)) // TODO: Find nearest non-dense turf
-
-		eye = mob
-		statobj = mob
+			var/mob/initial_mob = new world.mob()
+			
+			eye = initial_mob
+			statobj = initial_mob
+			mob = initial_mob
 		return mob
 
 	proc/Del()
-		set opendream_unimplemented = TRUE
 
 	proc/Topic(href, list/href_list, datum/hsrc)
 		if (hsrc != null)
@@ -92,7 +93,6 @@
 		return TRUE
 
 	proc/SoundQuery()
-		set opendream_unimplemented = TRUE
 	proc/MeasureText(text, style, width=0)
 		set opendream_unimplemented = TRUE
 

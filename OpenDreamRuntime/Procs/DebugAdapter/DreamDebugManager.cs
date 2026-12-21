@@ -9,12 +9,12 @@ using Robust.Server;
 
 namespace OpenDreamRuntime.Procs.DebugAdapter;
 
-internal sealed class DreamDebugManager : IDreamDebugManager {
-    [Dependency] private readonly DreamManager _dreamManager = default!;
-    [Dependency] private readonly DreamObjectTree _objectTree = default!;
-    [Dependency] private readonly DreamResourceManager _resourceManager = default!;
-    [Dependency] private readonly ProcScheduler _procScheduler = default!;
-    [Dependency] private readonly IBaseServer _server = default!;
+internal sealed partial class DreamDebugManager : IDreamDebugManager {
+    [Dependency] private DreamManager _dreamManager = default!;
+    [Dependency] private DreamObjectTree _objectTree = default!;
+    [Dependency] private DreamResourceManager _resourceManager = default!;
+    [Dependency] private ProcScheduler _procScheduler = default!;
+    [Dependency] private IBaseServer _server = default!;
 
     private ISawmill _sawmill = default!;
 
@@ -745,14 +745,14 @@ internal sealed class DreamDebugManager : IDreamDebugManager {
 
     private IEnumerable<Variable> ExpandList(RequestVariables req, DreamList list) {
         if (list.IsAssociative) {
-            var assoc = list.GetAssociativeValues();
-            foreach (var (i, key) in list.EnumerateValues().Select((v, i) => (i + 1, v)).Skip(req.Arguments.Start ?? 0).Take((req.Arguments.Count ?? int.MaxValue) / 2)) {
+            var assoc = list.GetTightPairs();
+            foreach (var (i, key) in list.Enumerate().Select((v, i) => (i + 1, v)).Skip(req.Arguments.Start ?? 0).Take((req.Arguments.Count ?? int.MaxValue) / 2)) {
                 assoc.TryGetValue(key, out var value);
                 yield return DescribeValue($"keys[{i}]", key);
                 yield return DescribeValue($"vals[{i}]", value);
             }
         } else {
-            foreach (var (i, value) in list.EnumerateValues().Select((v, i) => (i + 1, v)).Skip(req.Arguments.Start ?? 0).Take(req.Arguments.Count ?? int.MaxValue)) {
+            foreach (var (i, value) in list.Enumerate().Select((v, i) => (i + 1, v)).Skip(req.Arguments.Start ?? 0).Take(req.Arguments.Count ?? int.MaxValue)) {
                 yield return DescribeValue($"[{i}]", value);
             }
         }
@@ -763,7 +763,9 @@ internal sealed class DreamDebugManager : IDreamDebugManager {
             Variable described;
 
             try {
-                described = DescribeValue(name, obj.GetVariable(name));
+                using var value = obj.GetVariable(name);
+
+                described = DescribeValue(name, value);
             } catch (Exception ex) {
                 _sawmill.Log(LogLevel.Error, ex, $"Error in GetVariable({name})");
 

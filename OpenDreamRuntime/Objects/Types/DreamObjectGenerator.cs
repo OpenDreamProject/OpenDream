@@ -1,6 +1,7 @@
 using OpenDreamRuntime.Procs;
 using OpenDreamShared.Dream;
 
+
 namespace OpenDreamRuntime.Objects.Types;
 
 public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition) : DreamObject(objectDefinition) {
@@ -9,7 +10,7 @@ public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition)
     public override void Initialize(DreamProcArguments args) {
         var type = args.GetArgument(0);
         if (!type.TryGetValueAsString(out var typeStr))
-            throw new Exception($"Invalid generator type {type}");
+            throw new DMException($"Invalid generator type {type}");
 
         var a = args.GetArgument(1);
         var b = args.GetArgument(2);
@@ -19,8 +20,9 @@ public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition)
             case "num":
             case "circle":
             case "sphere": {
-                var low = a.UnsafeGetValueAsFloat();
-                var high = (b.Type == DreamValue.DreamValueType.Float) ? b.UnsafeGetValueAsFloat() : 1f;
+                var left = a.UnsafeGetValueAsFloat();
+                var right = (b.Type == DreamValue.DreamValueType.Float) ? b.UnsafeGetValueAsFloat() : 1f;
+                var (low, high) = left <= right ? (left, right) : (right, left);
 
                 Generator = typeStr switch {
                     "num" => new GeneratorNum(low, high, distribution),
@@ -44,6 +46,9 @@ public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition)
                     Generator = typeStr == "vector"
                         ? new GeneratorVector2(low.AsVector2, high.AsVector2, distribution)
                         : new GeneratorBox2(low.AsVector2, high.AsVector2, distribution);
+
+                low.DecRef();
+                high.DecRef();
                 break;
             }
             case "square":
@@ -51,16 +56,21 @@ public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition)
                 var low = DreamObjectVector.CreateFromValue(a, ObjectTree);
                 var high = DreamObjectVector.CreateFromValue(b, ObjectTree);
 
-                Generator = typeStr switch {
-                    "square" => new GeneratorSquare(low.AsVector2, high.AsVector2, distribution),
-                    "cube" => new GeneratorCube(low.AsVector3, high.AsVector3, distribution),
-                    _ => throw new ArgumentOutOfRangeException()
-                };
+                try {
+                    Generator = typeStr switch {
+                        "square" => new GeneratorSquare(low.AsVector2, high.AsVector2, distribution),
+                        "cube" => new GeneratorCube(low.AsVector3, high.AsVector3, distribution),
+                        _ => throw new ArgumentOutOfRangeException()
+                    };
 
-                break;
+                    break;
+                } finally {
+                    low.DecRef();
+                    high.DecRef();
+                }
             }
             default:
-                throw new Exception($"Invalid generator type {type}");
+                throw new DMException($"Invalid generator type {type}");
         }
     }
 
@@ -81,4 +91,3 @@ public sealed class DreamObjectGenerator(DreamObjectDefinition objectDefinition)
         };
     }
 }
-

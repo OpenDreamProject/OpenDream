@@ -46,6 +46,10 @@ internal sealed class Not(Location location, DMExpression expr) : UnaryOp(locati
         Expr.EmitPushValue(ctx);
         ctx.Proc.Not();
     }
+
+    public override void EmitBranch(ExpressionContext ctx, string label, bool jumpWhen) {
+        Expr.EmitBranch(ctx, label, !jumpWhen); // Jumping when !x is true is jumping when x is false
+    }
 }
 
 // ~x
@@ -85,8 +89,7 @@ internal abstract class AssignmentUnaryOp(Location location, DMExpression expr) 
 // ++x
 internal sealed class PreIncrement(Location location, DMExpression expr) : AssignmentUnaryOp(location, expr) {
     protected override void EmitOp(DMProc proc, DMReference reference) {
-        proc.PushFloat(1);
-        proc.Append(reference);
+        proc.PreIncrement(reference);
     }
 }
 
@@ -100,8 +103,7 @@ internal sealed class PostIncrement(Location location, DMExpression expr) : Assi
 // --x
 internal sealed class PreDecrement(Location location, DMExpression expr) : AssignmentUnaryOp(location, expr) {
     protected override void EmitOp(DMProc proc, DMReference reference) {
-        proc.PushFloat(1);
-        proc.Remove(reference);
+        proc.PreDecrement(reference);
     }
 }
 

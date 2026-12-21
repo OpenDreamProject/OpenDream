@@ -7,11 +7,14 @@ public sealed class DreamObjectMob : DreamObjectMovable {
     public DreamConnection? Connection;
     public string? Key;
 
+    // DM specific behavior, do not garbage collect mobs that have a key.
+    public override bool ShouldGarbageCollect => string.IsNullOrEmpty(Key);
+
     public int SeeInvisible {
         get => _sightComponent.SeeInvisibility;
         private set {
             _sightComponent.SeeInvisibility = (sbyte)value;
-            EntityManager.Dirty(_sightComponent);
+            EntityManager.Dirty(Entity, _sightComponent);
         }
     }
 
@@ -19,7 +22,7 @@ public sealed class DreamObjectMob : DreamObjectMovable {
         get => _sightComponent.Sight;
         private set {
             _sightComponent.Sight = value;
-            EntityManager.Dirty(_sightComponent);
+            EntityManager.Dirty(Entity, _sightComponent);
         }
     }
 
@@ -38,6 +41,7 @@ public sealed class DreamObjectMob : DreamObjectMovable {
     protected override bool TryGetVar(string varName, out DreamValue value) {
         switch (varName) {
             case "client":
+                Connection?.Client?.IncRef();
                 value = new(Connection?.Client);
                 return true;
             case "key":
@@ -60,10 +64,8 @@ public sealed class DreamObjectMob : DreamObjectMovable {
     protected override void SetVar(string varName, DreamValue value) {
         switch (varName) {
             case "client":
-                value.TryGetValueAsDreamObject<DreamObjectClient>(out var newClient);
-
                 // An invalid client or a null does nothing here
-                if (newClient != null) {
+                if (value.TryGetValueAsDreamObject<DreamObjectClient>(out var newClient)) {
                     newClient.Connection.Mob = this;
                 }
 
@@ -73,8 +75,7 @@ public sealed class DreamObjectMob : DreamObjectMovable {
             case "key":
             case "ckey":
                 if (!value.TryGetValueAsString(out Key)) { // TODO: Does the key get set to a player's un-canonized username?
-                    if (Connection != null)
-                        Connection.Mob = null;
+                    Connection?.Mob = null;
                     break;
                 }
 

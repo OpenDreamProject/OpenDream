@@ -27,12 +27,12 @@
 	var/icon_w = 0 as opendream_unimplemented
 	var/icon_z = 0 as opendream_unimplemented
 
-	var/icon = null
-	var/icon_state = ""
+	var/icon = null as icon|null
+	var/icon_state = null as text|null
 	var/layer = 2.0
 	var/plane = 0
 	var/alpha = 255
-	var/color = "#FFFFFF"
+	var/color = null as /list|text|null
 	var/invisibility = 0
 	var/mouse_opacity = 1
 	var/infra_luminosity = 0 as opendream_unimplemented
@@ -56,11 +56,13 @@
 	var/step_x as opendream_unimplemented
 	var/step_y as opendream_unimplemented
 	var/render_source
-	var/tmp/mouse_drag_pointer as opendream_unimplemented
-	var/tmp/mouse_drop_pointer as opendream_unimplemented
-	var/tmp/mouse_over_pointer as opendream_unimplemented
+	var/tmp/mouse_drag_pointer 
+	var/tmp/mouse_drop_pointer = MOUSE_ACTIVE_POINTER
+	var/tmp/mouse_over_pointer
+	var/mouse_drop_zone = FALSE
 	var/render_target
-	var/vis_flags as opendream_unimplemented
+	var/vis_flags
+	var/pixloc/pixloc as opendream_unimplemented
 
 	proc/Click(location, control, params)
 	proc/DblClick(location, control, params)

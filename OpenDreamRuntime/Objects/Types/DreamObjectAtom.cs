@@ -1,39 +1,34 @@
 ﻿namespace OpenDreamRuntime.Objects.Types;
 
 [Virtual]
-public class DreamObjectAtom : DreamObject {
-    public readonly DreamOverlaysList Overlays;
-    public readonly DreamOverlaysList Underlays;
-    public readonly DreamVisContentsList VisContents;
-    public readonly DreamFilterList Filters;
-    public DreamList? VisLocs; // TODO: Implement
+public class DreamObjectAtom(DreamObjectDefinition objectDefinition) : DreamObject(objectDefinition) {
+    private OverlaysList Overlays => _overlays ??= new(ObjectTree.List.ObjectDefinition, this, AppearanceSystem, false);
+    private OverlaysList Underlays => _underlays ??= new(ObjectTree.List.ObjectDefinition, this, AppearanceSystem, true);
+    private VisContentsList VisContents => _visContents ??= new(ObjectTree.List.ObjectDefinition, PvsOverrideSystem, this);
+    private FiltersList Filters => _filters ??= new(ObjectTree.List.ObjectDefinition, this);
+    private DantomList VisLocs => _visLocs ??= ObjectTree.CreateList();
 
-    public DreamObjectAtom(DreamObjectDefinition objectDefinition) : base(objectDefinition) {
-        Overlays = new(ObjectTree.List.ObjectDefinition, this, AppearanceSystem, false);
-        Underlays = new(ObjectTree.List.ObjectDefinition, this, AppearanceSystem, true);
-        VisContents = new(ObjectTree.List.ObjectDefinition, PvsOverrideSystem, this);
-        Filters = new(ObjectTree.List.ObjectDefinition, this);
+    private OverlaysList? _overlays;
+    private OverlaysList? _underlays;
+    private VisContentsList? _visContents;
+    private FiltersList? _filters;
+    private DantomList? _visLocs; // TODO: Implement
 
-        AtomManager.AddAtom(this);
-    }
-
-    protected override void HandleDeletion(bool possiblyThreaded) {
-        // SAFETY: RemoveAtom is not threadsafe.
-        if (possiblyThreaded) {
-            EnterIntoDelQueue();
-            return;
-        }
-
-        AtomManager.RemoveAtom(this);
-
-        base.HandleDeletion(possiblyThreaded);
-    }
-
-    public string GetRTEntityDesc() {
+    protected string GetRTEntityDesc() {
         if (AtomManager.TryGetAppearance(this, out var appearance) && appearance.Desc != null)
             return appearance.Desc;
 
         return ObjectDefinition.Type;
+    }
+
+    protected override void HandleDeletion() {
+        _overlays?.DecRef();
+        _underlays?.DecRef();
+        _visContents?.DecRef();
+        _filters?.DecRef();
+        _visLocs?.DecRef();
+
+        base.HandleDeletion();
     }
 
     protected override bool TryGetVar(string varName, out DreamValue value) {
@@ -53,29 +48,31 @@ public class DreamObjectAtom : DreamObject {
                 value = new(appearanceCopy);
                 return true;
             case "overlays":
+                Overlays.IncRef();
                 value = new(Overlays);
                 return true;
             case "underlays":
+                Underlays.IncRef();
                 value = new(Underlays);
                 return true;
             case "verbs":
-                value = new(new VerbsList(ObjectTree, AtomManager, VerbSystem, this));
+                value = new(new VerbsList(ObjectTree, AtomManager, this));
                 return true;
             case "filters":
+                Filters.IncRef();
                 value = new(Filters);
                 return true;
             case "vis_locs":
-                VisLocs ??= ObjectTree.CreateList();
+                VisLocs.IncRef();
                 value = new(VisLocs);
                 return true;
             case "vis_contents":
+                VisContents.IncRef();
                 value = new(VisContents);
                 return true;
 
             default:
-                if (AtomManager.IsValidAppearanceVar(varName)) {
-                    var appearance = AtomManager.MustGetAppearance(this);
-
+                if (AtomManager.IsValidAppearanceVar(varName) && AtomManager.TryGetAppearance(this, out var appearance)) {
                     value = AtomManager.GetAppearanceVar(appearance, varName);
                     return true;
                 }
@@ -107,11 +104,11 @@ public class DreamObjectAtom : DreamObject {
 
                 if (value.TryGetValueAsDreamList(out var valueList)) {
                     // TODO: This should postpone UpdateAppearance until after everything is added
-                    foreach (DreamValue overlayValue in valueList.EnumerateValues()) {
-                        Overlays.AddValue(overlayValue);
+                    foreach (DreamValue overlayValue in valueList.Enumerate()) {
+                        Overlays.Add(overlayValue);
                     }
                 } else if (!value.IsNull) {
-                    Overlays.AddValue(value);
+                    Overlays.Add(value);
                 }
 
                 break;
@@ -121,11 +118,11 @@ public class DreamObjectAtom : DreamObject {
 
                 if (value.TryGetValueAsDreamList(out var valueList)) {
                     // TODO: This should postpone UpdateAppearance until after everything is added
-                    foreach (DreamValue underlayValue in valueList.EnumerateValues()) {
-                        Underlays.AddValue(underlayValue);
+                    foreach (DreamValue underlayValue in valueList.Enumerate()) {
+                        Underlays.Add(underlayValue);
                     }
                 } else if (!value.IsNull) {
-                    Underlays.AddValue(value);
+                    Underlays.Add(value);
                 }
 
                 break;
@@ -135,11 +132,11 @@ public class DreamObjectAtom : DreamObject {
 
                 if (value.TryGetValueAsDreamList(out var valueList)) {
                     // TODO: This should postpone UpdateAppearance until after everything is added
-                    foreach (DreamValue visContentsValue in valueList.EnumerateValues()) {
-                        VisContents.AddValue(visContentsValue);
+                    foreach (DreamValue visContentsValue in valueList.Enumerate()) {
+                        VisContents.Add(visContentsValue);
                     }
                 } else if (!value.IsNull) {
-                    VisContents.AddValue(value);
+                    VisContents.Add(value);
                 }
 
                 break;
@@ -148,17 +145,20 @@ public class DreamObjectAtom : DreamObject {
                 Filters.Cut();
 
                 // filters = list("type"=...) or list(filter(...), filter(...))
-                if (value.TryGetValueAsDreamList(out var valueList)) {
-                    if (valueList.GetValue(new("type")) != DreamValue.Null) { // It's a single filter
+                if (value.TryGetValueAsDantomList(out var valueList)) {
+                    using var typeArg = valueList.GetElement(new("type"));
+
+                    if (typeArg != DreamValue.Null) { // It's a single filter
                         var filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, valueList);
                         if (filterObject == null) // list() with invalid "type" is ignored
                             break;
 
-                        Filters.AddValue(new(filterObject));
+                        Filters.Add(new(filterObject));
+                        filterObject.DecRef();
                     } else { // It's a list of filters
-                        foreach (var filter in valueList.EnumerateValues()) {
+                        foreach (var filter in valueList.Enumerate()) {
                             if (!filter.TryGetValueAsDreamObject<DreamObjectFilter>(out var filterObject)) {
-                                if (!filter.TryGetValueAsDreamList(out var filterValues))
+                                if (!filter.TryGetValueAsDantomList(out var filterValues))
                                     continue;
 
                                 filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
@@ -166,11 +166,12 @@ public class DreamObjectAtom : DreamObject {
                                     continue;
                             }
 
-                            Filters.AddValue(new(filterObject));
+                            Filters.Add(new(filterObject));
+                            filterObject.DecRef();
                         }
                     }
                 } else if (!value.IsNull) {
-                    Filters.AddValue(value);
+                    Filters.Add(value);
                 }
 
                 break;

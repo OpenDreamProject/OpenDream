@@ -25,74 +25,77 @@ internal static partial class DreamProcNativeHelpers {
     ];
 
     /// <summary>
-    /// This is a helper proc for oview, view, orange, and range to do their strange iteration with.<br/>
-    /// BYOND has a very strange, kinda-spiralling iteration pattern for the above procs, <br/>
-    /// pretty much like this: <br/>
-    /// 13 15 17 19 24 <br/>
-    /// 12 03 05 08 23 <br/>
-    /// 11 02 00 07 22 <br/>
-    /// 10 01 04 06 21 <br/>
-    /// 09 14 16 18 20 <br/>
-    /// <br/>
-    /// This helper attempts to mimic this iteration pattern.
-    /// NOTE: THIS DOES NOT ITERATE OVER THE CENTRE. THAT'S THE PROC'S JOB.
+    /// This is a helper method for oview, view, orange, and range to do their strange iteration with.<br/>
+    /// BYOND has a very strange, kinda-spiralling iteration pattern for these procs,
+    /// which looks like this in a 3x3 case:
+    /// <code>
+    /// 13 15 17 19 24
+    /// 12 03 05 08 23
+    /// 11 02 00 07 22
+    /// 10 01 04 06 21
+    /// 09 14 16 18 20
+    /// </code>
     /// </summary>
     /// <remarks>
-    /// This proc tries to handle the rectangular case, but I am not totally confident that it's up to parity.
+    /// Does not iterate over the center.
     /// </remarks>
-    /// <returns>Turfs, in the correct, parity order for the above procs.</returns>
-    public static IEnumerable<DreamObjectTurf> MakeViewSpiral(DreamObjectAtom center, ViewRange distance) {
-        var mapMgr = IoCManager.Resolve<IDreamMapManager>();
-        var atomMgr = IoCManager.Resolve<AtomManager>();
-        var centerPos = atomMgr.GetAtomPosition(center);
+    /// <returns>Tuple representing X/Y coordinates.</returns>
+    private static IEnumerable<(int X, int Y)> DantomSpiral((int X, int Y) center, (int Width, int Height) range) {
+        int bottomRange = range.Height / 2;
+        int topRange = (range.Height - 1) / 2;
+        int leftRange = range.Width / 2;
+        int rightRange = (range.Width - 1) / 2;
 
-        int widthRange = (distance.Width - 1) >> 1; // TODO: Make rectangles work.
-        int heightRange = (distance.Height - 1) >> 1;
-        int donutCount = Math.Max(widthRange, heightRange);
-        for(int d = 1; d <= donutCount; d++) { // for each donut
-            int sideLength = d + d + 1;
-            //The left column
-            {
-                int leftColumnX = centerPos.X - d;
-                int startingLeftColumnY = centerPos.Y - d;
-                for (int i = 0; i < sideLength; ++i) {
-                    if (mapMgr.TryGetTurfAt((leftColumnX, startingLeftColumnY + i), centerPos.Z, out var turf)) {
-                        yield return turf;
-                    }
+        int donutCount = Math.Max(bottomRange, leftRange);
+        for(int donut = 1; donut <= donutCount; donut++) {
+            int columnBottom = center.Y - Math.Min(donut, bottomRange);
+            int columnTop = center.Y + Math.Min(donut, topRange);
+
+            // left column
+            if(donut <= leftRange) {
+                int posX = center.X - donut;
+                for(int posY = columnBottom; posY <= columnTop; posY++) {
+                    yield return (posX, posY);
                 }
             }
-            //The criss-cross-apple-sauce
-            {
-                int crissCrossLength = sideLength - 2;
-                int startingCrossX = centerPos.X - d + 1;
-                for(int i = 0; i < crissCrossLength; ++i) {
-                    //the criss
-                    if (mapMgr.TryGetTurfAt((startingCrossX+i, centerPos.Y - d), centerPos.Z, out var crissTurf)) {
-                        yield return crissTurf;
-                    }
-                    //the cross
-                    if (mapMgr.TryGetTurfAt((startingCrossX + i, centerPos.Y + d), centerPos.Z, out var crossTurf)) {
-                        yield return crossTurf;
-                    }
+
+            // the criss-cross-apple-sauce
+            if(donut <= bottomRange) {
+                int startingPosX = center.X - Math.Min(donut, leftRange + 1) + 1;
+                int endingPosX = center.X + Math.Min(donut, rightRange + 1) - 1;
+                for(int posX = startingPosX; posX <= endingPosX; posX++) {
+                    yield return (posX, center.Y - donut); // the criss
+
+                    if(donut > topRange) continue;
+
+                    yield return (posX, center.Y + donut); // the cross
                 }
             }
-            //The right column
-            {
-                int rightColumnX = centerPos.X + d;
-                int startingRightColumnY = centerPos.Y - d;
-                for (int i = 0; i < sideLength; ++i) {
-                    if (mapMgr.TryGetTurfAt((rightColumnX, startingRightColumnY + i), centerPos.Z, out var turf)) {
-                        yield return turf;
-                    }
+
+            // right column
+            if(donut <= rightRange) {
+                int posX = center.X + donut; // this is the only difference
+                for(int posY = columnBottom; posY <= columnTop; posY++) {
+                    yield return (posX, posY);
                 }
             }
         }
     }
 
-    /// <summary>
-    /// A variation of <see cref="MakeViewSpiral(OpenDreamRuntime.Objects.Types.DreamObjectAtom,OpenDreamShared.Dream.ViewRange)"/>
-    /// that works on the view algorithm's collection of tiles
-    /// </summary>
+    /// <seealso cref="DantomSpiral"/>
+    public static IEnumerable<DreamObjectTurf> MakeViewSpiral(DreamObjectAtom center, ViewRange distance) {
+        var mapMgr = IoCManager.Resolve<IDreamMapManager>();
+        var atomMgr = IoCManager.Resolve<AtomManager>();
+        var centerPos = atomMgr.GetAtomPosition(center);
+
+        foreach((int posX, int posY) in DantomSpiral((centerPos.X, centerPos.Y), (distance.Width, distance.Height))) {
+            if(mapMgr.TryGetTurfAt((posX, posY), centerPos.Z, out var turf)) {
+                yield return turf;
+            }
+        }
+    }
+
+    /// <seealso cref="DantomSpiral"/>
     public static IEnumerable<ViewAlgorithm.Tile?> MakeViewSpiral(ViewAlgorithm.Tile?[,] tiles, bool includeCenter) {
         var width = tiles.GetLength(0);
         var height = tiles.GetLength(1);
@@ -101,36 +104,8 @@ internal static partial class DreamProcNativeHelpers {
         if (includeCenter)
             yield return tiles[centerPos.X, centerPos.Y];
 
-        int widthRange = (width - 1) >> 1; // TODO: Make rectangles work.
-        int heightRange = (height - 1) >> 1;
-        int donutCount = Math.Max(widthRange, heightRange);
-        for(int d = 1; d <= donutCount; d++) { // for each donut
-            int sideLength = d + d + 1;
-
-            //The left column
-            int leftColumnX = centerPos.X - d;
-            int startingLeftColumnY = centerPos.Y - d;
-            for (int i = 0; i < sideLength; ++i) {
-                yield return tiles[leftColumnX, startingLeftColumnY + i];
-            }
-
-            //The criss-cross-apple-sauce
-            int crissCrossLength = sideLength - 2;
-            int startingCrossX = centerPos.X - d + 1;
-            for(int i = 0; i < crissCrossLength; ++i) {
-                //the criss
-                yield return tiles[startingCrossX + i, centerPos.Y - d];
-
-                //the cross
-                yield return tiles[startingCrossX + i, centerPos.Y + d];
-            }
-
-            //The right column
-            int rightColumnX = centerPos.X + d;
-            int startingRightColumnY = centerPos.Y - d;
-            for (int i = 0; i < sideLength; ++i) {
-                yield return tiles[rightColumnX, startingRightColumnY + i];
-            }
+        foreach((int posX, int posY) in DantomSpiral((centerPos.X, centerPos.Y), (width, height)))  {
+            yield return tiles[posX, posY];
         }
     }
 
@@ -160,7 +135,7 @@ internal static partial class DreamProcNativeHelpers {
             } else if (arg.TryGetValueAsString(out var distString)) {
                 range = new ViewRange(distString);
             } else if (!arg.IsNull) { // null range arg is handled by DefaultView above
-                throw new Exception($"Invalid argument: {arg}");
+                throw new DMException($"Invalid argument: {arg}");
             }
         }
 
@@ -199,6 +174,89 @@ internal static partial class DreamProcNativeHelpers {
         return tiles;
     }
 
+    public static DantomList HandleRange(DreamObjectAtom center, ViewRange range, bool includeCenter) {
+        HashSet<DreamObjectArea> seenAreas = [];
+        DantomList rangeList = center.ObjectDefinition.ObjectTree.CreateList(range.Height * range.Width);
+
+        void AddToList(DreamValue value) {
+            if(value.TryGetValueAsDreamObject<DreamObjectAtom>(out var atomValue)) {
+                using var appearanceValue = atomValue.GetVariable("appearance");
+                using var appearance = appearanceValue.MustGetValueAsAppearance();
+                if(appearance.Invisibility >= 101)
+                    return;
+            }
+
+            rangeList.Add(value);
+            if(value.TryGetValueAsDreamObject<DreamObjectTurf>(out var turfValue) && !seenAreas.Contains(turfValue.Cell.Area)) {
+                var area = turfValue.Cell.Area;
+                rangeList.Add(new(area));
+                seenAreas.Add(area);
+            }
+        }
+
+        if(center is DreamObjectArea areaCenter) { // yeah you can do this
+            rangeList.Add(new(areaCenter)); // dodges the invisibility check
+            seenAreas.Add(areaCenter);
+            foreach(var turf in areaCenter.Turfs) {
+                AddToList(new(turf));
+                foreach(var content in turf.Contents.Enumerate()) {
+                    AddToList(content);
+                }
+            }
+
+            return rangeList;
+        } else if(center is DreamObjectTurf turfCenter) {
+            if(includeCenter) { // if we're orange, we want to skip the else block too
+                AddToList(new(center));
+                foreach(DreamValue content in turfCenter.Contents.Enumerate()) {
+                    AddToList(content);
+                }
+            }
+        } else { // we're getting the range of a container
+            // add our contents first
+            if(includeCenter) {
+                if(center.TryGetVariable("contents", out var centerContents) && centerContents.TryGetValueAsDreamList(out var centerContentsList)) {
+                    foreach(DreamValue content in centerContentsList.Enumerate()) {
+                        AddToList(content);
+                    }
+                }
+
+                centerContents.Dispose();
+            }
+
+            // the loc's contents will include us
+            if (center.TryGetVariable("loc", out DreamValue centerLoc)) {
+                if (centerLoc.TryGetValueAsDreamObject<DreamObjectAtom>(out var centerLocObject)) {
+                    AddToList(centerLoc);
+
+                    using var contents = centerLocObject.GetVariable("contents");
+                    if (contents.TryGetValueAsDreamList(out var locContentsList)) {
+                        foreach (DreamValue content in locContentsList.Enumerate()) {
+                            if(!includeCenter && content.TryGetValueAsDreamObject(out var dreamObject) && dreamObject == center)
+                                continue;
+                            AddToList(content);
+                        }
+                    }
+                }
+
+                centerLoc.Dispose();
+                if(centerLocObject is not DreamObjectTurf) {
+                    return rangeList;
+                }
+            }
+        }
+
+        // finally, add the surrounding turfs
+        foreach (var turf in DreamProcNativeHelpers.MakeViewSpiral(center, range)) {
+            AddToList(new DreamValue(turf));
+            foreach (DreamValue content in turf.Contents.Enumerate()) {
+                AddToList(content);
+            }
+        }
+
+        return rangeList;
+    }
+
     public static DreamValue HandleViewersHearers(NativeProc.Bundle bundle, DreamObject? usr, bool ignoreLight) {
         DreamValue? depthValue = null;
         DreamObjectAtom? center = null;
@@ -222,34 +280,30 @@ internal static partial class DreamProcNativeHelpers {
 
         center ??= usr as DreamObjectAtom;
 
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
         if (center == null)
             return new(view);
 
         var centerPos = bundle.AtomManager.GetAtomPosition(center);
         if (depthValue is null || !depthValue.Value.TryGetValueAsInteger(out var depth))
-            depth = bundle.DreamManager.WorldInstance.DefaultView.Range;
+            depth = bundle.DreamManager.WorldInstance.DefaultView.BiggestAxis;
 
-        foreach (var atom in bundle.AtomManager.EnumerateAtoms(bundle.ObjectTree.Mob)) {
-            var mob = (DreamObjectMob)atom;
+        foreach (var mob in bundle.MapManager.GetMobsInRange(centerPos, depth)) {
+            var (_, range) = ResolveViewArguments(bundle.DreamManager, mob, bundle.Arguments);
+            var eyePos = bundle.AtomManager.GetAtomPosition(mob);
+            var viewData = CollectViewData(bundle.AtomManager, bundle.MapManager, eyePos, range);
 
-            if (centerPos.Z == mob.Z && Math.Abs(centerPos.X - mob.X) <= depth && Math.Abs(centerPos.Y - mob.Y) <= depth) {
-                (_, ViewRange range) = ResolveViewArguments(bundle.DreamManager, mob, bundle.Arguments);
-                var eyePos = bundle.AtomManager.GetAtomPosition(mob);
-                var viewData = CollectViewData(bundle.AtomManager, bundle.MapManager, eyePos, range);
+            ViewAlgorithm.CalculateVisibility(viewData, ignoreLight);
 
-                ViewAlgorithm.CalculateVisibility(viewData, ignoreLight);
+            for (int x = 0; x < viewData.GetLength(0); x++) {
+                for (int y = 0; y < viewData.GetLength(1); y++) {
+                    var tile = viewData[x, y];
+                    if (tile == null || tile.IsVisible == false)
+                        continue;
 
-                for (int x = 0; x < viewData.GetLength(0); x++) {
-                    for (int y = 0; y < viewData.GetLength(1); y++) {
-                        var tile = viewData[x, y];
-                        if (tile == null || tile.IsVisible == false)
-                            continue;
-
-                        if (centerPos.X == eyePos.X + tile.DeltaX && eyePos.Y + tile.DeltaY == centerPos.Y) {
-                            view.AddValue(new DreamValue(mob));
-                            break;
-                        }
+                    if (centerPos.X == eyePos.X + tile.DeltaX && eyePos.Y + tile.DeltaY == centerPos.Y) {
+                        view.Add(new DreamValue(mob));
+                        break;
                     }
                 }
             }
@@ -281,13 +335,13 @@ internal static partial class DreamProcNativeHelpers {
 
         center ??= usr as DreamObjectAtom;
 
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
         if (center == null)
             return new(view);
 
         var centerPos = bundle.AtomManager.GetAtomPosition(center);
         if (depthValue is null || !depthValue.Value.TryGetValueAsInteger(out var depth))
-            depth = bundle.DreamManager.WorldInstance.DefaultView.Range;
+            depth = bundle.DreamManager.WorldInstance.DefaultView.BiggestAxis;
 
         foreach (var atom in bundle.AtomManager.EnumerateAtoms(bundle.ObjectTree.Mob)) {
             var mob = (DreamObjectMob)atom;
@@ -309,7 +363,7 @@ internal static partial class DreamProcNativeHelpers {
                             continue;
 
                         if (centerPos.X == eyePos.X + tile.DeltaX && eyePos.Y + tile.DeltaY == centerPos.Y) {
-                            view.AddValue(new DreamValue(mob));
+                            view.Add(new DreamValue(mob));
                             break;
                         }
                     }
@@ -318,6 +372,63 @@ internal static partial class DreamProcNativeHelpers {
         }
 
         return new DreamValue(view);
+    }
+
+    public static DreamValue HandleReplaceText(DreamValue haystackValue, DreamValue needleValue, DreamValue replacementValue, int start, int end, bool exact) {
+        // TODO: byte support if/when we support working with bytes
+
+        if(needleValue.TryGetValueAsDreamObject<DreamObjectRegex>(out var regexObject)) {
+            // Equivalent to regex.Replace according to spec
+            return DreamProcNativeRegex.RegexReplace(regexObject, haystackValue, replacementValue, start, end);
+        }
+
+        if(!haystackValue.TryGetValueAsString(out var haystack))
+            return DreamValue.Null;
+
+        if(start == 0)
+            return new(haystack);
+
+        if(start < 0)// Negative wrap-around
+            start = Math.Max(start + haystack.Length + 1, 1);
+        if(end <= 0)// Zero or negative wrap-around
+            end = Math.Max(end + haystack.Length + 1, start);
+
+        var replacement = replacementValue.Stringify();
+
+        needleValue.TryGetValueAsString(out var needle);
+        if(string.IsNullOrEmpty(needle)) {
+            if(replacement.Length == 0) {
+                return new DreamValue(haystack);
+            }
+
+            if(start == 1) {
+                start = 2;
+            }
+
+            end = Math.Min(end, haystack.Length);
+
+            StringBuilder result = new();
+            for(int i = 0; i < haystack.Length; i++) {
+                result.Append(haystack[i]);
+                if (i >= start - 2 && i < end - 1)
+                    result.Append(replacement);
+            }
+
+            return new DreamValue(result.ToString());
+        }
+
+        // TODO: replacetext automatically upper/lowercases matches, but how? To what extent?
+        string before = haystack[..(start - 1)];
+        string after = haystack[(end - 1)..];
+        string textSub = haystack.Substring(start - 1, end - start);
+        string replaced = textSub.Replace(needle, replacement, exact ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+        StringBuilder newTextBuilder = new();
+        newTextBuilder.Append(before);
+        newTextBuilder.Append(replaced);
+        newTextBuilder.Append(after);
+
+        return new DreamValue(newTextBuilder.ToString());
     }
 
     /// <summary>
@@ -349,6 +460,25 @@ internal static partial class DreamProcNativeHelpers {
         return true;
     }
 
+    public static bool TryParseColor(DreamValue value, out Color color) {
+        value.TryGetValueAsString(out var str);
+        return TryParseColor(str, out color);
+    }
+
+    public static bool TryParseColor(string? value, out Color color) {
+        if(string.IsNullOrEmpty(value)) {
+            value = ColorHelpers.Transparent;
+        }
+
+        if(!ColorHelpers.TryParseColor(value, out var maybeColor)) {
+            color = default;
+            return false;
+        }
+
+        color = maybeColor;
+        return true;
+    }
+
     /// <summary>
     /// Takes in a DreamList and tries to interpret it as representing a color matrix, for use in filters and /atom.color.
     /// </summary>
@@ -363,7 +493,7 @@ internal static partial class DreamProcNativeHelpers {
     /// <returns>True if the list was successfully parsed, false if not.</returns>
     public static bool TryParseColorMatrix(DreamList list, out ColorMatrix matrix) {
         matrix = ColorMatrix.Identity;
-        var listArray = list.GetValues();
+        var listArray = list.CopyKeys();
         try {
             switch (list.GetLength()) {
                 case 0:
@@ -442,7 +572,7 @@ internal static partial class DreamProcNativeHelpers {
             return null;
 
         if (radix < 2 || radix > 36)
-            throw new Exception($"Invalid radix: {radix}");
+            throw new DMException($"Invalid radix: {radix}");
 
         bool negative = value[0] == '-';
         if (negative || value[0] == '+')
@@ -472,7 +602,7 @@ internal static partial class DreamProcNativeHelpers {
             if (!char.IsAsciiDigit(c)) {
                 if (c >= 'A' && c < 'A' + letterDigitsVariety) {
                     digit -= 'A' - 10;
-                } else if (c >= 'a' && c <= 'a' + letterDigitsVariety) {
+                } else if (c >= 'a' && c < 'a' + letterDigitsVariety) {
                     digit -= 'a' - 10;
                 } else {
                     break;
@@ -499,6 +629,8 @@ internal static partial class DreamProcNativeHelpers {
     public static string ToBase(int value, int radix) {
         if(radix > 36) {
             throw new ArgumentOutOfRangeException(nameof(radix), "radix is above 36");
+        } else if(radix < 2) {
+            throw new ArgumentOutOfRangeException(nameof(radix), "radix is below 2");
         }
 
         StringBuilder resString = new();

@@ -14,6 +14,7 @@ public enum WarningCode {
     InvalidVarDefinition = 14,
     MissingBody = 15,
     BadLabel = 19,
+    BadFlowStatement = 20,
     InvalidReference = 50,
     BadArgument = 100,
     InvalidArgumentKey = 101,
@@ -40,6 +41,7 @@ public enum WarningCode {
     ErrorDirective = 1200,
     WarningDirective = 1201,
     MiscapitalizedDirective = 1300,
+    ErrorRecoveryActivated = 1999, // Error recovery kicked in, should probably be a non-fatal error since it means a chunk of code was so malformed we couldn't compile it
 
     // 2000 - 2999 are reserved for compiler configuration of actual behaviour.
     SoftReservedKeyword = 2000, // For keywords that SHOULD be reserved, but don't have to be. 'null' and 'defined', for instance
@@ -59,7 +61,9 @@ public enum WarningCode {
     InvalidSetStatement = 2302,
     InvalidOverride = 2303,
     InvalidIndexOperation = 2304,
+    MalformedSetStatement = 2305,
     DanglingVarType = 2401, // For types inferred by a particular var definition and nowhere else, that ends up not existing (not forced-fatal because BYOND doesn't always error)
+    DanglingSyntax = 2402, // BYOND often ignores e.g. dangling dereference operators like "var/foo = bar."
     MissingInterpolatedExpression = 2500, // A text macro is missing a required interpolated expression
     AmbiguousResourcePath = 2600,
     UnsupportedTypeCheck = 2700,
@@ -79,6 +83,7 @@ public enum WarningCode {
     PickWeightedSyntax = 3203,
     AmbiguousInOrder = 3204,
     ExtraToken = 3205,
+    SuspiciousPathOperator = 3206,
     RuntimeSearchOperator = 3300,
 
     // 4000 - 4999 are reserved for runtime configuration. (TODO: Runtime doesn't know about configs yet!)
@@ -114,6 +119,7 @@ public struct CompilerEmission {
         {WarningCode.InvalidVarDefinition, ErrorLevel.Error},
         {WarningCode.MissingBody, ErrorLevel.Error},
         {WarningCode.BadLabel, ErrorLevel.Error},
+        {WarningCode.BadFlowStatement, ErrorLevel.Error},
         {WarningCode.InvalidReference, ErrorLevel.Error},
         {WarningCode.BadArgument, ErrorLevel.Error},
         {WarningCode.InvalidArgumentKey, ErrorLevel.Error},
@@ -139,9 +145,10 @@ public struct CompilerEmission {
         {WarningCode.ErrorDirective, ErrorLevel.Error},
         {WarningCode.WarningDirective, ErrorLevel.Warning},
         {WarningCode.MiscapitalizedDirective, ErrorLevel.Warning},
+        {WarningCode.ErrorRecoveryActivated, ErrorLevel.Error},
 
         //2000-2999
-        {WarningCode.SoftReservedKeyword, ErrorLevel.Error},
+        {WarningCode.SoftReservedKeyword, ErrorLevel.Warning},
         {WarningCode.ScopeOperandNamedType, ErrorLevel.Warning},
         {WarningCode.DuplicateVariable, ErrorLevel.Warning},
         {WarningCode.DuplicateProcDefinition, ErrorLevel.Error},
@@ -155,7 +162,9 @@ public struct CompilerEmission {
         {WarningCode.InvalidSetStatement, ErrorLevel.Error},
         {WarningCode.InvalidOverride, ErrorLevel.Warning},
         {WarningCode.InvalidIndexOperation, ErrorLevel.Warning},
+        {WarningCode.MalformedSetStatement, ErrorLevel.Warning},
         {WarningCode.DanglingVarType, ErrorLevel.Warning},
+        {WarningCode.DanglingSyntax, ErrorLevel.Warning},
         {WarningCode.MissingInterpolatedExpression, ErrorLevel.Warning},
         {WarningCode.AmbiguousResourcePath, ErrorLevel.Warning},
         {WarningCode.SuspiciousSwitchCase, ErrorLevel.Warning},
@@ -183,6 +192,7 @@ public struct CompilerEmission {
         {WarningCode.PickWeightedSyntax, ErrorLevel.Disabled},
         {WarningCode.AmbiguousInOrder, ErrorLevel.Warning},
         {WarningCode.ExtraToken, ErrorLevel.Warning},
+        {WarningCode.SuspiciousPathOperator, ErrorLevel.Warning},
         {WarningCode.RuntimeSearchOperator, ErrorLevel.Disabled},
 
         //4000-4999
@@ -211,4 +221,25 @@ public struct CompilerEmission {
         ErrorLevel.Error => $"Error OD{(int)Code:d4} at {Location.ToString()}: {Message}",
         _ => ""
     };
+
+    /// <summary>
+    /// Write to the console with coloured formatting.
+    /// </summary>
+    public void WriteConsole() {
+        ConsoleColor? usedColor = Level switch {
+            ErrorLevel.Notice => ConsoleColor.Cyan,
+            ErrorLevel.Warning => ConsoleColor.Yellow,
+            ErrorLevel.Error => ConsoleColor.Red,
+            _ => null
+        };
+
+        if (usedColor is null) {
+            return;
+        }
+
+        Console.ForegroundColor = usedColor.Value;
+        Console.Write($"{Level.ToString()} OD{(int)Code:d4}");
+        Console.ResetColor();
+        Console.WriteLine($" at {Location.ToString()}: {Message}");
+    }
 }

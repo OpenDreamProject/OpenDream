@@ -16,13 +16,14 @@ internal sealed class AnnotatedBytecodeInstruction : IAnnotatedBytecode {
     public DreamProcOpcode Opcode;
     public int StackSizeDelta;
 
-    private readonly List<IAnnotatedBytecode> _args = new();
+    private readonly List<IAnnotatedBytecode> _args;
     private Location? _location;
 
-    public AnnotatedBytecodeInstruction(DreamProcOpcode opcode, int stackSizeDelta, Location location) {
+    public AnnotatedBytecodeInstruction(DreamProcOpcode opcode, OpcodeMetadata metadata, Location location) {
         Opcode = opcode;
-        StackSizeDelta = stackSizeDelta;
+        StackSizeDelta = metadata.StackDelta;
         Location = location;
+        _args = new(metadata.RequiredArgs.Length);
     }
 
     // Given an existing instruction, create a new instruction with the same opcode and stack delta, but with new args
@@ -60,11 +61,11 @@ internal sealed class AnnotatedBytecodeInstruction : IAnnotatedBytecode {
             return;
         }
 
-        if (metadata.RequiredArgs.Count != args.Count) {
-            throw new Exception($"Expected {metadata.RequiredArgs.Count} args, got {args.Count}");
+        if (metadata.RequiredArgs.Length != args.Count) {
+            throw new Exception($"Expected {metadata.RequiredArgs.Length} args, got {args.Count}");
         }
 
-        for (int i = 0; i < metadata.RequiredArgs.Count; i++) {
+        for (int i = 0; i < metadata.RequiredArgs.Length; i++) {
             if (!MatchArgs(metadata.RequiredArgs[i], args[i])) {
                 throw new Exception($"Expected arg {i} to be {metadata.RequiredArgs[i]}, got {args[i].GetType()}");
             }

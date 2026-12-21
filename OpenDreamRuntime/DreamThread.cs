@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using DMCompiler.DM;
+using JetBrains.Annotations;
 using OpenDreamRuntime.Objects;
 using OpenDreamRuntime.Procs;
 using OpenDreamRuntime.Procs.DebugAdapter;
@@ -37,11 +38,12 @@ namespace OpenDreamRuntime {
         public readonly string? VerbDesc;
         public readonly string? VerbCategory = string.Empty;
         public readonly VerbSrc? VerbSrc;
+        public readonly int? VerbRange;
         public readonly sbyte Invisibility;
 
         private readonly string? _verbName;
 
-        protected DreamProc(int id, TreeEntry owningType, string name, DreamProc? superProc, ProcAttributes attributes, List<string>? argumentNames, List<DreamValueType>? argumentTypes, VerbSrc? verbSrc, string? verbName, string? verbCategory, string? verbDesc, sbyte invisibility, bool isVerb = false) {
+        protected DreamProc(int id, TreeEntry owningType, string name, DreamProc? superProc, ProcAttributes attributes, List<string>? argumentNames, List<DreamValueType>? argumentTypes, VerbSrc? verbSrc, int? verbRange, string? verbName, string? verbCategory, string? verbDesc, sbyte invisibility, bool isVerb = false) {
             Id = id;
             OwningType = owningType;
             Name = name;
@@ -50,8 +52,9 @@ namespace OpenDreamRuntime {
             Attributes = attributes;
             ArgumentNames = argumentNames;
             ArgumentTypes = argumentTypes;
-
             VerbSrc = verbSrc;
+            VerbRange = verbRange;
+
             _verbName = verbName;
             if (verbCategory is not null) {
                 // (de)serialization meme to reduce JSON size
@@ -64,11 +67,12 @@ namespace OpenDreamRuntime {
             Invisibility = invisibility;
         }
 
-        public abstract ProcState CreateState(DreamThread thread, DreamObject? src, DreamObject? usr, DreamProcArguments arguments);
+        public abstract ProcState CreateState(DreamThread thread, DreamObject? src, DreamObject? usr, [HandlesResourceDisposal] DreamProcArguments arguments);
 
         // Execute this proc. This will behave as if the proc has `set waitfor = 0`
-        public DreamValue Spawn(DreamObject src, DreamProcArguments arguments, DreamObject? usr = null) {
-            var context = new DreamThread(this.ToString());
+        [MustDisposeResource]
+        public DreamValue Spawn(DreamObject src, [HandlesResourceDisposal] DreamProcArguments arguments, DreamObject? usr = null) {
+            var context = new DreamThread(ToString());
             var state = CreateState(context, src, usr, arguments);
             context.PushProcState(state);
             return context.Resume();
@@ -89,7 +93,7 @@ namespace OpenDreamRuntime {
                     Logger.GetSawmill("opendream.dmproc").Warning("The 'hidden' field on verbs will always return null.");
                     return DreamValue.Null;
                 default:
-                    throw new Exception($"Cannot get field \"{field}\" from {OwningType}.{Name}()");
+                    throw new DMException($"Cannot get field \"{field}\" from {OwningType}.{Name}()");
             }
         }
 
@@ -101,8 +105,13 @@ namespace OpenDreamRuntime {
     }
 
     [Virtual]
-    internal class DMThrowException(DreamValue value) : Exception(GetRuntimeMessage(value)) {
-        public readonly DreamValue Value = value;
+    internal class DMThrowException : Exception {
+        public readonly DreamValue Value;
+
+        public DMThrowException(DreamValue value) : base(GetRuntimeMessage(value))  {
+            Value = value;
+            Value.IncRef(); // Better hope we're gracefully caught!
+        }
 
         private static string GetRuntimeMessage(DreamValue value) {
             string? name;
@@ -110,6 +119,7 @@ namespace OpenDreamRuntime {
             value.TryGetValueAsDreamObject(out var dreamObject);
             if (dreamObject?.TryGetVariable("name", out var nameVar) == true) {
                 name = nameVar.TryGetValueAsString(out name) ? name : string.Empty;
+                nameVar.Dispose();
             } else {
                 name = string.Empty;
             }
@@ -130,6 +140,7 @@ namespace OpenDreamRuntime {
 
         public int Id { get; private set; }
         public DreamThread Thread { get; set; } = default!;
+
         #if TOOLS
         public abstract (string SourceFile, int Line) TracyLocationId { get; }
         public ProfilerZone? TracyZoneId { get; set; }
@@ -140,7 +151,13 @@ namespace OpenDreamRuntime {
 
         public bool WaitFor { get; set; } = true;
 
+        /// <summary> This stores our 'src' value. May be null!</summary>
+        public DreamObject? Instance;
+
+        public DreamObject? Usr;
+        public int ArgumentCount;
         public abstract DreamProc? Proc { get; }
+        public ProcState? Caller { get; set; }
 
         protected void Initialize(DreamThread thread, bool waitFor) {
             Thread = thread;
@@ -155,7 +172,7 @@ namespace OpenDreamRuntime {
         /// </summary>
         public virtual bool IsCatching() => false;
 
-        public virtual void CatchException(Exception exception) {
+        public virtual void CatchException(Exception exception, string file, int line) {
             throw new InvalidOperationException(
                 $"Called {nameof(CatchException)} on a {nameof(ProcState)} that isn't catching!");
         }
@@ -169,10 +186,15 @@ namespace OpenDreamRuntime {
 
         public virtual void Dispose() {
             Thread = null!;
+            Result.DecRef();
             Result = DreamValue.Null;
             WaitFor = true;
             Id = -1;
         }
+
+        public abstract ReadOnlySpan<DreamValue> GetArguments();
+
+        public abstract void SetArgument(int id, DreamValue value);
     }
 
     public sealed class DreamThread(string name) {
@@ -199,6 +221,7 @@ namespace OpenDreamRuntime {
 
         internal DreamDebugManager.ThreadStepMode? StepMode { get; set; }
 
+        [MustDisposeResource]
         public static DreamValue Run(DreamProc proc, DreamObject src, DreamObject? usr, params DreamValue[] arguments) {
             var context = new DreamThread(proc.ToString());
 
@@ -214,13 +237,16 @@ namespace OpenDreamRuntime {
             return context.Resume();
         }
 
-        public static DreamValue Run(string name, Func<AsyncNativeProc.State, Task<DreamValue>> anonymousFunc) {
+        [MustDisposeResource]
+        public static DreamValue Run(string name, Func<AsyncNativeProc.AsyncNativeProcState, Task<DreamValue>> anonymousFunc) {
             var context = new DreamThread(name);
             var state = AsyncNativeProc.CreateAnonymousState(context, anonymousFunc);
+
             context.PushProcState(state);
             return context.Resume();
         }
 
+        [MustDisposeResource]
         public DreamValue Resume() {
             return ReentrantResume(null, out _);
         }
@@ -233,6 +259,7 @@ namespace OpenDreamRuntime {
         /// This function is suitable for executing from inside a running opcode handler if
         /// <paramref name="untilState"/> is provided.
         /// </para>
+        /// Ownership of the return value will be transferred to the caller, so be sure to call <see cref="DreamValue.DecRef"/>.
         /// </remarks>
         /// <param name="untilState">
         /// If not null, only continue running until this proc state gets returned into.
@@ -242,6 +269,7 @@ namespace OpenDreamRuntime {
         /// The proc result status that caused this resume to return.
         /// </param>
         /// <returns>The return value of the last proc to return.</returns>
+        [MustDisposeResource]
         public DreamValue ReentrantResume(ProcState? untilState, out ProcStatus resultStatus) {
             try {
                 CurrentlyExecuting.Value!.Push(this);
@@ -305,6 +333,7 @@ namespace OpenDreamRuntime {
                         // Our top-most proc just returned a value
                         case ProcStatus.Returned:
                             var returned = _current.Result;
+                            returned.IncRef();
                             PopProcState();
 
                             // If our stack is empty, the context has finished execution
@@ -316,6 +345,7 @@ namespace OpenDreamRuntime {
 
                             // ... otherwise we just push the return value onto the dm caller's stack
                             _current.ReturnedInto(returned);
+                            returned.DecRef();
                             break;
 
                         // The context is done executing for now
@@ -366,6 +396,7 @@ namespace OpenDreamRuntime {
                 _stack.Push(_current);
             }
 
+            state.Caller = _current;
             _current = state;
         }
 
@@ -464,20 +495,22 @@ namespace OpenDreamRuntime {
             AppendStackTrace(ErrorMessageBuilder);
             ErrorMessageBuilder.AppendLine();
 
-            ErrorMessageBuilder.AppendLine("=C# StackTrace=");
-            ErrorMessageBuilder.AppendLine(exception.ToString());
-            ErrorMessageBuilder.AppendLine();
+            #if DEBUG
+                    ErrorMessageBuilder.AppendLine("=C# StackTrace=");
+                    ErrorMessageBuilder.AppendLine(exception.ToString());
+                    ErrorMessageBuilder.AppendLine();
+            #else
+                    if (exception is not DMException) {
+                        ErrorMessageBuilder.AppendLine("=C# StackTrace=");
+                        ErrorMessageBuilder.AppendLine(exception.ToString());
+                        ErrorMessageBuilder.AppendLine();
+                    }
+            #endif
 
             var msg = ErrorMessageBuilder.ToString();
 
             // Instantiate an /exception and invoke world.Error()
-            string file = string.Empty;
-            int line = 0;
-            if(_current is DMProcState dmProc) { // TODO: Cope with the other ProcStates
-                var source = dmProc.GetCurrentSource();
-                file = source.Item1;
-                line = source.Item2;
-            }
+            var (file, line) = GetCurrentSource();
 
             bool inWorldError = _current?.Proc?.OwningType == dreamMan.WorldInstance.ObjectDefinition.TreeEntry && _current.Proc.Name == "Error";
             if (!inWorldError && _stack.Count > 0) {
@@ -507,12 +540,21 @@ namespace OpenDreamRuntime {
         private bool TryCatchException(Exception exception) {
             if (!InspectStack().Any(x => x.IsCatching())) return false;
 
+            // The /exception gets the source of the error, so grab it before unwinding to the catch
+            var (file, line) = GetCurrentSource();
             while (!_current.IsCatching()) {
                 PopProcState();
             }
 
-            _current.CatchException(exception);
+            _current.CatchException(exception, file, line);
             return true;
+        }
+
+        private (string File, int Line) GetCurrentSource() {
+            if (_current is DMProcState dmProc) // TODO: Cope with the other ProcStates
+                return dmProc.GetCurrentSource();
+
+            return (string.Empty, 0);
         }
     }
 }

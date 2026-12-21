@@ -5,7 +5,6 @@ namespace OpenDreamRuntime.Procs.Native;
 internal static class DreamProcNative {
     public static void SetupNativeProcs(DreamObjectTree objectTree) {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_alert);
-        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_animate);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_ascii2text);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_block);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_bounds_dist);
@@ -26,9 +25,13 @@ internal static class DreamProcNative {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_file2text);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_filter);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findtext);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findtext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findtextEx);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findtextEx_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findlasttext);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findlasttext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findlasttextEx);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_findlasttextEx_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_flick);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_flist);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_floor);
@@ -69,6 +72,7 @@ internal static class DreamProcNative {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_md5);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_min);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_nonspantext);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_nonspantext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_num2text);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_ohearers);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_orange);
@@ -79,9 +83,12 @@ internal static class DreamProcNative {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_rand_seed);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_range);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_ref);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_refcount);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_regex);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_replacetext);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_replacetext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_replacetextEx);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_replacetextEx_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_rgb2num);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_roll);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_round);
@@ -97,6 +104,7 @@ internal static class DreamProcNative {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_splicetext);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_splicetext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_splittext);
+        objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_splittext_char);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_stat);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_statpanel);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_text2ascii);
@@ -127,6 +135,8 @@ internal static class DreamProcNative {
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_winexists);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_winget);
         objectTree.SetGlobalNativeProc(DreamProcNativeRoot.NativeProc_winset);
+
+        objectTree.SetNativeProc(objectTree.Client, DreamProcNativeClient.NativeProc_SoundQuery);
 
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Add);
         objectTree.SetNativeProc(objectTree.List, DreamProcNativeList.NativeProc_Copy);
@@ -165,7 +175,15 @@ internal static class DreamProcNative {
         objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Height);
         objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Insert);
         objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Blend);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Crop);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_DrawBox);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Flip);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_GetPixel);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_MapColors);
         objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Scale);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_SetIntensity);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Shift);
+        objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_SwapColor);
         objectTree.SetNativeProc(objectTree.Icon, DreamProcNativeIcon.NativeProc_Turn);
 
         objectTree.SetNativeProc(objectTree.Savefile, DreamProcNativeSavefile.NativeProc_ExportText);

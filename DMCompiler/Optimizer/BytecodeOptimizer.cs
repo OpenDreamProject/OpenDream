@@ -6,7 +6,7 @@ public class BytecodeOptimizer(DMCompiler compiler) {
     private readonly PeepholeOptimizer _peepholeOptimizer = new(compiler);
 
     internal void Optimize(List<IAnnotatedBytecode> input) {
-        if(compiler.Settings.NoOpts) // Optimizations are disabled
+        if (compiler.Settings.NoOpts) // Optimizations are disabled
             return;
 
         if (input.Count == 0)
@@ -29,38 +29,24 @@ public class BytecodeOptimizer(DMCompiler compiler) {
     }
 
     private void RemoveUnreferencedLabels(List<IAnnotatedBytecode> input) {
-        Dictionary<string, int>? labelReferences = null;
-        for (int i = 0; i < input.Count; i++) {
-            switch (input[i]) {
-                case AnnotatedBytecodeLabel label:
-                    labelReferences ??= new Dictionary<string, int>();
-                    labelReferences.TryAdd(label.LabelName, 0);
-                    break;
-                case AnnotatedBytecodeInstruction instruction: {
-                    if (TryGetLabelName(instruction, out string? labelName)) {
-                        labelReferences ??= new Dictionary<string, int>();
-                        if (!labelReferences.TryAdd(labelName, 1)) {
-                            labelReferences[labelName] += 1;
-                        }
-                    }
+        HashSet<string>? referencedLabels = null;
+        foreach (var bytecode in input) {
+            if (bytecode is not AnnotatedBytecodeInstruction instruction)
+                continue;
+            if (!TryGetLabelName(instruction, out string? labelName))
+                continue;
 
-                    break;
-                }
-            }
+            referencedLabels ??= [];
+            referencedLabels.Add(labelName);
         }
 
-        if (labelReferences == null) return;
-        var labelCount = labelReferences.Count;
-
         for (int i = 0; i < input.Count; i++) {
-            if (input[i] is AnnotatedBytecodeLabel label) {
-                if (labelReferences[label.LabelName] == 0) {
-                    input.RemoveAt(i);
-                    i -= 1;
-                }
+            if (input[i] is not AnnotatedBytecodeLabel label)
+                continue;
 
-                labelCount -= 1;
-                if (labelCount <= 0) break;
+            if (referencedLabels is null || !referencedLabels.Contains(label.LabelName)) {
+                input.RemoveAt(i);
+                i -= 1;
             }
         }
     }

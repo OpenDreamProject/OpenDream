@@ -96,7 +96,15 @@ internal sealed class DreamPlane(IRenderTexture mainRenderTarget) : IDisposable 
             if (texture == null)
                 continue;
 
-            var pos = (sprite.Position - worldAABB.BottomLeft) * overlay.IconSize;
+            // For mouse_opacity = 2, discard transparency but keep the size.
+            var textureSize = texture.Size;
+            if (sprite.MouseOpacity == MouseOpacity.Opaque) {
+                texture = Texture.White;
+            }
+
+            var posOffset = -worldAABB.BottomLeft + sprite.RenderPosOffset;
+
+            var pos = (sprite.Position + posOffset) * overlay.IconSize;
             if (sprite.MainIcon != null)
                 pos += sprite.MainIcon.TextureRenderOffset;
 
@@ -106,8 +114,8 @@ internal sealed class DreamPlane(IRenderTexture mainRenderTarget) : IDisposable 
             var colorB = (byte)((hash >> 16) & 0xFF);
             Color targetColor = new Color(colorR, colorG, colorB); //TODO - this could result in mis-clicks due to hash-collision since we ditch a whole byte.
             overlay.MouseMapLookup[targetColor] = sprite;
-            handle.SetTransform(DreamViewOverlay.CalculateDrawingMatrix(sprite.TransformToApply, pos, texture.Size, renderTargetSize));
-            handle.DrawTextureRect(texture, new Box2(Vector2.Zero, texture.Size), targetColor);
+            handle.SetTransform(DreamViewOverlay.CalculateDrawingMatrix(sprite.TransformToApply, pos, textureSize, renderTargetSize));
+            handle.DrawTextureRect(texture, new Box2(Vector2.Zero, textureSize), targetColor);
         }
     }
 }

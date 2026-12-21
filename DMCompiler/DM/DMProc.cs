@@ -75,6 +75,7 @@ internal sealed class DMProc {
     public readonly Dictionary<string, int> GlobalVariables = new();
 
     public VerbSrc? VerbSrc;
+    public int? VerbRange;
     public string? VerbName;
     public string? VerbCategory = string.Empty;
     public string? VerbDesc;
@@ -92,6 +93,7 @@ internal sealed class DMProc {
 
     private readonly List<string> _localVariableNames = new();
     private int _localVariableIdCounter;
+    private int _localVariableHighestId;
 
     private readonly List<SourceInfoJson> _sourceInfo = new();
     private string? _lastSourceFile;
@@ -146,7 +148,13 @@ internal sealed class DMProc {
     private int AllocLocalVariable(string name) {
         _localVariableNames.Add(name);
         WriteLocalVariable(name);
-        return _localVariableIdCounter++;
+
+        int variableId = _localVariableIdCounter++;
+        if(_localVariableIdCounter > _localVariableHighestId) {
+            _localVariableHighestId = _localVariableIdCounter;
+        }
+
+        return variableId;
     }
 
     private void DeallocLocalVariables(int amount) {
@@ -228,6 +236,7 @@ internal sealed class DMProc {
             OwningTypeId = _dmObject.Id,
             Name = Name,
             Attributes = Attributes,
+            MaxVariableId = _localVariableHighestId,
             MaxStackSize = AnnotatedBytecode.GetMaxStackSize(),
             Bytecode = serializer.Serialize(AnnotatedBytecode.GetAnnotatedBytecode()),
             Arguments = arguments,
@@ -236,6 +245,7 @@ internal sealed class DMProc {
 
             IsVerb = IsVerb,
             VerbSrc = VerbSrc,
+            VerbRange = VerbRange,
             VerbName = VerbName,
             VerbDesc = VerbDesc,
             Invisibility = Invisibility,
@@ -282,6 +292,7 @@ internal sealed class DMProc {
 
     public void ProcessSetStatement(DMASTProcStatementSet statementSet) {
         var attribute = statementSet.Attribute.ToLower();
+        var exprBuilder = new DMExpressionBuilder(new ExpressionContext(_compiler, _dmObject, this));
 
         if(attribute == "src") {
             // TODO: Would be much better if the parser was just more strict with the expression
@@ -325,20 +336,63 @@ internal sealed class DMProc {
                     _compiler.UnimplementedWarning(statementSet.Location,
                         "'set src = world.contents' is unimplemented");
                     break;
-                case DMASTProcCall {Callable: DMASTCallableProcIdentifier {Identifier: { } viewType and ("view" or "oview")}}:
-                    // TODO: Ranges
-                    if (statementSet.WasInKeyword)
-                        VerbSrc = viewType == "view" ? VerbSrcEnum.InView : VerbSrcEnum.InOView;
-                    else
-                        VerbSrc = viewType == "view" ? VerbSrcEnum.View : VerbSrcEnum.OView;
-                    break;
-                // range() and orange() are undocumented, but they work
-                case DMASTProcCall {Callable: DMASTCallableProcIdentifier {Identifier: { } viewType and ("range" or "orange")}}:
-                    // TODO: Ranges
-                    if (statementSet.WasInKeyword)
-                        VerbSrc = viewType == "range" ? VerbSrcEnum.InRange : VerbSrcEnum.InORange;
-                    else
-                        VerbSrc = viewType == "range" ? VerbSrcEnum.Range : VerbSrcEnum.ORange;
+                case DMASTProcCall {Callable: DMASTCallableProcIdentifier {Identifier: { } callType and ("view" or "oview" or "range" or "orange")} callable, Parameters: var parameters}:
+                    if(parameters.Length > 2) {
+                        _compiler.Emit(WarningCode.BadArgument, callable.Location, "Cannot specify more than two arguments");
+                        break;
+                    }
+
+                    DMASTExpression? rangeExpression = null;
+
+                    // BYOND allows you to set usr even though it's redundant so we have to handle that
+                    if(parameters.Length == 2) {
+                        if(parameters.FirstOrDefault(exp => exp.Value is DMASTIdentifier { Identifier: "usr"})?.Value is DMASTIdentifier usrIdent) {
+                            rangeExpression = parameters.FirstOrDefault(exp => !exp.Value.Equals(usrIdent))?.Value;
+                            _compiler.Emit(WarningCode.MalformedSetStatement, usrIdent.Location, "Specifying usr is redundant");
+                        } else {
+                            _compiler.Emit(WarningCode.InvalidSetStatement, callable.Location, "Bad range arguments for src setting");
+                        }
+                    } else {
+                        var theExpression = parameters.FirstOrDefault()?.Value;
+                        if(theExpression is DMASTIdentifier { Identifier: "usr"}) {
+                            _compiler.Emit(WarningCode.MalformedSetStatement, theExpression.Location, "Specifying usr is redundant");
+                        } else {
+                            rangeExpression = theExpression;
+                        }
+                    }
+
+                    if(rangeExpression is not null) { // world.view otherwise
+                        if (!exprBuilder.TryConstant(rangeExpression, out var rangeConstant)) {
+                            _compiler.Emit(WarningCode.BadArgument, rangeExpression.Location, "Range must be a constant value");
+                            break;
+                        }
+
+                        if (rangeConstant is not Number {Value: var range}) {
+                            if(rangeConstant is Null)
+                                range = 0;
+                            else {
+                                _compiler.Emit(WarningCode.MalformedSetStatement, rangeExpression.Location, "Non-num ranges make this verb inaccessible");
+                                range = -1;
+                            }
+                        } else if (range <= -1)
+                            _compiler.Emit(WarningCode.MalformedSetStatement, rangeExpression.Location, "Negative ranges make this verb inaccessible");
+
+                        VerbRange = (int)MathF.Ceiling(range);
+                    }
+
+                    if(callType is "view" or "oview") {
+                        _compiler.UnimplementedWarning(callable.Location, "src = view() is unimplemented and defaults to src = range()");
+                        if (statementSet.WasInKeyword)
+                            VerbSrc = callType == "view" ? VerbSrcEnum.InView : VerbSrcEnum.InOView;
+                        else
+                            VerbSrc = callType == "view" ? VerbSrcEnum.View : VerbSrcEnum.OView;
+                    } else {
+                        if (statementSet.WasInKeyword)
+                            VerbSrc = callType == "range" ? VerbSrcEnum.InRange : VerbSrcEnum.InORange;
+                        else
+                            VerbSrc = callType == "range" ? VerbSrcEnum.Range : VerbSrcEnum.ORange;
+                    }
+
                     break;
                 default:
                     _compiler.Emit(WarningCode.BadExpression, statementSet.Value.Location, "Invalid verb src");
@@ -348,7 +402,6 @@ internal sealed class DMProc {
             return;
         }
 
-        var exprBuilder = new DMExpressionBuilder(new ExpressionContext(_compiler, _dmObject, this));
         if (!exprBuilder.TryConstant(statementSet.Value, out var constant)) { // If this set statement's rhs is not constant
             bool didError = _compiler.Emit(WarningCode.InvalidSetStatement, statementSet.Location, $"'{attribute}' attribute should be a constant");
             if (didError) // if this is an error
@@ -532,8 +585,13 @@ internal sealed class DMProc {
         return null;
     }
 
-    public DMReference GetLocalVariableReference(string name) {
+    public DMReference GetLocalVariableReference(string name, Location loc) {
         LocalVariable? local = GetLocalVariable(name);
+
+        if (local is null) {
+            _compiler.Emit(WarningCode.InvalidReference, loc, $"Attempted to reference invalid local var \"{name}\"");
+            return DMReference.Invalid;
+        }
 
         return local.IsParameter ? DMReference.CreateArgument(local.Id) : DMReference.CreateLocal(local.Id);
     }
@@ -589,18 +647,18 @@ internal sealed class DMProc {
         WriteEnumeratorId(_enumeratorIdCounter++);
     }
 
-    public void Enumerate(DMReference reference) {
+    public void Enumerate(DMReference reference, Location location) {
         if (_loopStack?.TryPeek(out var peek) ?? false) {
             WriteOpcode(DreamProcOpcode.Enumerate);
             WriteEnumeratorId(_enumeratorIdCounter - 1);
             WriteReference(reference);
             WriteLabel($"{peek}_end");
         } else {
-            _compiler.ForcedError(Location, "Cannot peek empty loop stack");
+            _compiler.Emit(WarningCode.BadFlowStatement, location, "Cannot enumerate; not in a loop");
         }
     }
 
-    public void EnumerateAssoc(DMReference assocRef, DMReference outputRef) {
+    public void EnumerateAssoc(DMReference assocRef, DMReference outputRef, Location location) {
         if (_loopStack?.TryPeek(out var peek) ?? false) {
             WriteOpcode(DreamProcOpcode.EnumerateAssoc);
             WriteEnumeratorId(_enumeratorIdCounter - 1);
@@ -608,17 +666,17 @@ internal sealed class DMProc {
             WriteReference(outputRef);
             WriteLabel($"{peek}_end");
         } else {
-            _compiler.ForcedError(Location, "Cannot peek empty loop stack");
+            _compiler.Emit(WarningCode.BadFlowStatement, location, "Cannot enumerate; not in a loop");
         }
     }
 
-    public void EnumerateNoAssign() {
+    public void EnumerateNoAssign(Location location) {
         if (_loopStack?.TryPeek(out var peek) ?? false) {
             WriteOpcode(DreamProcOpcode.EnumerateNoAssign);
             WriteEnumeratorId(_enumeratorIdCounter - 1);
             WriteLabel($"{peek}_end");
         } else {
-            _compiler.ForcedError(Location, "Cannot peek empty loop stack");
+            _compiler.Emit(WarningCode.BadFlowStatement, location, "Cannot enumerate; not in a loop");
         }
     }
 
@@ -747,7 +805,7 @@ internal sealed class DMProc {
         WriteLabel(jumpTo);
     }
 
-    public void Break(DMASTIdentifier? label = null) {
+    public void Break(Location location, DMASTIdentifier? label = null) {
         if (label is not null) {
             var codeLabel = (GetCodeLabel(label.Identifier, _scopes.Peek())?.LabelName ?? label.Identifier + "_codelabel");
             if (!LabelExists(codeLabel)) {
@@ -758,19 +816,11 @@ internal sealed class DMProc {
         } else if (_loopStack?.TryPeek(out var peek) ?? false) {
             Jump(peek + "_end");
         } else {
-            _compiler.ForcedError(Location, "Cannot peek empty loop stack");
+            _compiler.Emit(WarningCode.BadFlowStatement, location, "Cannot break; not in a loop");
         }
     }
 
-    public void BreakIfFalse() {
-        if (_loopStack?.TryPeek(out var peek) ?? false) {
-            JumpIfFalse($"{peek}_end");
-        } else {
-            _compiler.ForcedError(Location, "Cannot peek empty loop stack");
-        }
-    }
-
-    public void Continue(DMASTIdentifier? label = null) {
+    public void Continue(Location location, DMASTIdentifier? label = null) {
         // TODO: Clean up this godawful label handling
         if (label is not null) {
             // Also, labelled loops always need the label declared first, so stick it like this way
@@ -799,7 +849,7 @@ internal sealed class DMProc {
             if (_loopStack?.TryPeek(out var peek) ?? false) {
                 Jump(peek + "_continue");
             } else {
-                _compiler.ForcedError(Location, "Cannot peek empty loop stack");
+                _compiler.Emit(WarningCode.BadFlowStatement, location, "Cannot continue; not in a loop");
             }
         }
     }
@@ -845,6 +895,11 @@ internal sealed class DMProc {
 
     public void JumpIfFalse(string label) {
         WriteOpcode(DreamProcOpcode.JumpIfFalse);
+        WriteLabel(label);
+    }
+
+    public void JumpIfTrue(string label) {
+        WriteOpcode(DreamProcOpcode.JumpIfTrue);
         WriteLabel(label);
     }
 
@@ -938,6 +993,14 @@ internal sealed class DMProc {
         WriteStackDelta(argumentStackSize);
     }
 
+    public void CreateObjectDirect(int typeId, DMCallArgumentsType argumentsType, int argumentStackSize) {
+        ResizeStack(-argumentStackSize); // Pops arguments, pushes new object
+        WriteOpcode(DreamProcOpcode.CreateObjectDirect);
+        WriteTypeId(typeId);
+        WriteArgumentType(argumentsType);
+        WriteStackDelta(argumentStackSize);
+    }
+
     public void DeleteObject() {
         WriteOpcode(DreamProcOpcode.DeleteObject);
     }
@@ -1003,8 +1066,18 @@ internal sealed class DMProc {
         WriteReference(reference);
     }
 
+    public void PreIncrement(DMReference reference) {
+        WriteOpcode(DreamProcOpcode.PreIncrement);
+        WriteReference(reference);
+    }
+
     public void Increment(DMReference reference) {
         WriteOpcode(DreamProcOpcode.Increment);
+        WriteReference(reference);
+    }
+
+    public void PreDecrement(DMReference reference) {
+        WriteOpcode(DreamProcOpcode.PreDecrement);
         WriteReference(reference);
     }
 
@@ -1250,6 +1323,13 @@ internal sealed class DMProc {
     public void Rgb(DMCallArgumentsType argumentsType, int argumentStackSize) {
         ResizeStack(-(argumentStackSize - 1)); // Pops arguments, pushes rgb result
         WriteOpcode(DreamProcOpcode.Rgb);
+        WriteArgumentType(argumentsType);
+        WriteStackDelta(argumentStackSize);
+    }
+
+    public void Animate(DMCallArgumentsType argumentsType, int argumentStackSize) {
+        ResizeStack(-(argumentStackSize - 1)); // Pops arguments, pushes animate result
+        WriteOpcode(DreamProcOpcode.Animate);
         WriteArgumentType(argumentsType);
         WriteStackDelta(argumentStackSize);
     }

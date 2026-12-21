@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DMCompiler.Compiler.DMPreprocessor;
 using System.Linq;
 using DMCompiler.Compiler.DM.AST;
@@ -142,15 +143,20 @@ namespace DMCompiler.Compiler.DM {
 
         // TEMPORARY - REMOVE WHEN IT MATCHES THE ABOVE
         private static readonly TokenType[] ImplementedOperatorOverloadTypes = [
+            TokenType.DM_And,
+            TokenType.DM_AndEquals,
+            TokenType.DM_Bar,
+            TokenType.DM_BarEquals,
             TokenType.DM_Plus,
             TokenType.DM_Minus,
             TokenType.DM_Star,
             TokenType.DM_StarEquals,
             TokenType.DM_Slash,
             TokenType.DM_SlashEquals,
-            TokenType.DM_Bar,
             TokenType.DM_DoubleSquareBracket,
             TokenType.DM_DoubleSquareBracketEquals,
+            TokenType.DM_Tilde,
+            TokenType.DM_ConstantString,
         ];
 
         public DMASTFile File() {
@@ -165,7 +171,7 @@ namespace DMCompiler.Compiler.DM {
                 if (Current().Type != TokenType.EndOfFile) {
                     Token skipFrom = Current();
                     LocateNextTopLevel();
-                    Warning($"Error recovery had to skip to {Current().Location}", token: skipFrom);
+                    Emit(WarningCode.ErrorRecoveryActivated, $"Error recovery had to skip to {Current().Location} due to bad token {skipFrom.PrintableText} at {skipFrom.Location}");
                 }
             }
 
@@ -208,11 +214,17 @@ namespace DMCompiler.Compiler.DM {
                 return new DMASTNullStatement(loc);
             }
 
-            DMASTPath? path = Path();
+            DMASTPath? path = Path(isVarOrProcDecl: true);
             if (path is null)
                 return null;
             Whitespace();
             CurrentPath = CurrentPath.Combine(path.Path);
+
+            //Object definition
+            if (Block() is { } block) {
+                Compiler.VerbosePrint($"Parsed object {CurrentPath}");
+                return new DMASTObjectDefinition(loc, CurrentPath, block);
+            }
 
             //Proc definition
             if (Check(TokenType.DM_LeftParenthesis)) {
@@ -365,12 +377,6 @@ namespace DMCompiler.Compiler.DM {
                 return new DMASTObjectVarOverride(loc, CurrentPath, value);
             }
 
-            //Object definition
-            if (Block() is { } block) {
-                Compiler.VerbosePrint($"Parsed object {CurrentPath}");
-                return new DMASTObjectDefinition(loc, CurrentPath, block);
-            }
-
             //Empty object definition
             Compiler.VerbosePrint($"Parsed object {CurrentPath} - empty");
             return new DMASTObjectDefinition(loc, CurrentPath, null);
@@ -379,12 +385,16 @@ namespace DMCompiler.Compiler.DM {
         /// <summary>
         /// Tries to read in a path. Returns null if one cannot be constructed.
         /// </summary>
-        protected DMASTPath? Path(bool expression = false) {
+        protected DMASTPath? Path(bool expression = false, bool isVarOrProcDecl = false) {
             Token firstToken = Current();
             DreamPath.PathType pathType = DreamPath.PathType.Relative;
             bool hasPathTypeToken = true;
 
             if (Check(TokenType.DM_Slash)) {
+                // Ignore consecutive slashes (e.g "//datum/foo").
+                // BYOND accepts these; they can only come from macro expansion because "//" is a comment in source.
+                while (Check(TokenType.DM_Slash)) { }
+
                 // Check if they did "/.whatever/" instead of ".whatever/"
                 pathType = Check(TokenType.DM_Period) ? DreamPath.PathType.UpwardSearch : DreamPath.PathType.Absolute;
             } else if (Check(TokenType.DM_Colon)) {
@@ -401,7 +411,10 @@ namespace DMCompiler.Compiler.DM {
             if (pathElement != null) {
                 List<string> pathElements = [pathElement];
                 bool operatorFlag = false;
-                while (pathElement != null && Check(TokenType.DM_Slash)) {
+                while (pathElement != null && HandlePathSeparator()) {
+                    // Intentionally not adding support for non-slash chaining in these paths; it's really cursed in BYOND and requires more thought
+                    while (Check(TokenType.DM_Slash)) { }
+
                     pathElement = PathElement();
 
                     if (pathElement != null) {
@@ -441,11 +454,20 @@ namespace DMCompiler.Compiler.DM {
                 return new DMASTPath(firstToken.Location, new DreamPath(pathType, pathElements.ToArray()), operatorFlag);
             } else if (hasPathTypeToken) {
                 if (expression) ReuseToken(firstToken);
-
-                return null;
             }
 
             return null;
+
+            bool HandlePathSeparator() {
+                if (Check(TokenType.DM_Slash)) return true;
+                if (!isVarOrProcDecl) return false;
+                if (Check(TokenType.DM_Period) || Check(TokenType.DM_Colon)) {
+                    Compiler.Emit(WarningCode.SuspiciousPathOperator, CurrentLoc, "Path operator ('.' or ':') coerced to '/' should be replaced with '/'");
+                    return true;
+                }
+
+                return false;
+            }
         }
 
         /// <summary>
@@ -506,6 +528,7 @@ namespace DMCompiler.Compiler.DM {
             return null;
         }
 
+        [return: NotNullIfNotNull(nameof(expression))]
         private DMASTExpression? ParseScopeIdentifier(DMASTExpression? expression) {
             do {
                 var identifier = Identifier();
@@ -750,14 +773,16 @@ namespace DMCompiler.Compiler.DM {
                                     return new DMASTProcStatementBrowseResource(loc, leftShift.LHS, file, filepath);
                                 }
                                 case "output": {
-                                    if (procCall.Parameters.Length != 2) {
+                                    if (procCall.Parameters.Length is not 1 and not 2) {
                                         Emit(WarningCode.InvalidArgumentCount, procCall.Location,
-                                            "output() requires 2 parameters");
+                                            "output() requires 1 or 2 parameters");
                                         return new DMASTInvalidProcStatement(procCall.Location);
                                     }
 
                                     DMASTExpression msg = procCall.Parameters[0].Value;
-                                    DMASTExpression control = procCall.Parameters[1].Value;
+                                    DMASTExpression control = procCall.Parameters.Length == 2
+                                        ? procCall.Parameters[1].Value
+                                        : new DMASTConstantNull(loc);
                                     return new DMASTProcStatementOutputControl(loc, leftShift.LHS, msg, control);
                                 }
                                 case "link": {
@@ -911,7 +936,8 @@ namespace DMCompiler.Compiler.DM {
 
         private DMASTProcStatementVarDeclaration[]? ProcVarEnd(bool allowMultiple, DMASTPath? path = null) {
             var loc = Current().Location;
-            DMASTPath? varPath = Path();
+
+            DMASTPath? varPath = Path(isVarOrProcDecl:true);
 
             if (allowMultiple) {
                 DMASTProcStatementVarDeclaration[]? block = ProcVarBlock(varPath);
@@ -1265,6 +1291,7 @@ namespace DMCompiler.Compiler.DM {
             if (Check(TokenType.DM_In)) {
                 Whitespace();
                 DMASTExpression? listExpr = Expression();
+                RequireExpression(ref listExpr);
                 Whitespace();
                 Consume(TokenType.DM_RightParenthesis, "Expected ')' in for after expression 2");
                 ExtraColonPeriod();
@@ -1540,6 +1567,8 @@ namespace DMCompiler.Compiler.DM {
 
                 return new DMASTProcStatementSwitch.SwitchCaseValues(expressions.ToArray(), body);
             } else if (Check(TokenType.DM_Else)) {
+                Whitespace();
+                Check(TokenType.DM_Colon); // Someone wrote "else:" instead of "else"
                 Whitespace();
                 var loc = Current().Location;
                 if (Current().Type == TokenType.DM_If) {
@@ -1902,13 +1931,11 @@ namespace DMCompiler.Compiler.DM {
                 DMASTExpression? b = ExpressionTernary(isTernaryB: true);
                 RequireExpression(ref b);
 
-                if (b is DMASTVoid) b = new DMASTConstantNull(b.Location);
-
                 Consume(TokenType.DM_Colon, "Expected ':'");
                 Whitespace();
 
                 DMASTExpression? c = ExpressionTernary(isTernaryB);
-                if (c is DMASTVoid) c = new DMASTConstantNull(c.Location);
+                RequireExpression(ref c);
 
                 return new DMASTTernary(a.Location, a, b, c);
             }
@@ -2220,6 +2247,7 @@ namespace DMCompiler.Compiler.DM {
 
                 DMASTExpression? newExpression = type switch {
                     DMASTConstantPath path => new DMASTNewPath(loc, path, parameters),
+                    DMASTModifiedType modifiedType => new DMASTNewModifiedType(loc, modifiedType, parameters),
                     not null => new DMASTNewExpr(loc, type, parameters),
                     null => new DMASTNewInferred(loc, parameters),
                 };
@@ -2242,7 +2270,8 @@ namespace DMCompiler.Compiler.DM {
                 ConsumeRightParenthesis();
 
                 if (inner is null) {
-                    inner = new DMASTVoid(loc);
+                    Emit(WarningCode.BadExpression, loc, "Attempt to use a void expression");
+                    return new DMASTInvalidExpression(loc);
                 } else {
                     inner = new DMASTExpressionWrapped(loc, inner);
                 }
@@ -2268,34 +2297,34 @@ namespace DMCompiler.Compiler.DM {
 
                 Whitespace(); // whitespace between path and modified type
 
-                //TODO actual modified type support
                 if (Check(TokenType.DM_LeftCurlyBracket)) {
-                    Compiler.UnimplementedWarning(path.Location, "Modified types are currently not supported and modified values will be ignored.");
-
                     BracketWhitespace();
-                    Check(TokenType.DM_Indent); // The body could be indented. We ignore that. TODO: Better braced block parsing
+                    Whitespace(true);
+                    Dictionary<string, DMASTExpression> overrides = new();
                     DMASTIdentifier? overriding = Identifier();
-
                     while (overriding != null) {
                         BracketWhitespace();
                         Consume(TokenType.DM_Equals, "Expected '='");
                         BracketWhitespace();
-
-                        Expression(); // TODO: Use this (one day...)
-
+                        DMASTExpression? value = Expression();
+                        RequireExpression(ref value);
+                        overrides[overriding.Identifier] = value;
                         if (Check(TokenType.DM_Semicolon)) {
                             BracketWhitespace();
+                            Whitespace(true);
                             overriding = Identifier();
                         } else {
                             overriding = null;
                         }
                     }
 
-                    Check(TokenType.DM_Dedent); // We ignore indents/dedents in the body
+                    pathConstant = new DMASTModifiedType(loc, path, overrides);
+                    Check(TokenType.DM_Dedent);
                     BracketWhitespace();
+                    Whitespace(true);
                     Consume(TokenType.DM_RightCurlyBracket, "Expected '}'");
-                    //The lexer tosses in a newline after '}', but we avoid Newline() because we only want to remove the extra newline, not all of them
                     Check(TokenType.Newline);
+                    //The lexer tosses in a newline after '}', but we avoid Newline() because we only want to remove the extra newline, not all of them
                 }
 
                 return pathConstant;
@@ -2438,9 +2467,15 @@ namespace DMCompiler.Compiler.DM {
                          {
                             var identifier = Identifier();
 
+                            // This happens with dangling deref tokens, which BYOND seems to ignore
+                            // Ex: "if(L. && L.foo)" seems to be treated as "if(L && L.foo)"
                             if (identifier == null) {
-                                Compiler.Emit(WarningCode.BadToken, token.Location, "Identifier expected");
-                                return new DMASTConstantNull(token.Location);
+                                // Annoyingly, dangling '?.' is an error in BYOND but '.' isn't
+                                if(token.Type == TokenType.DM_QuestionPeriod)
+                                    Compiler.Emit(WarningCode.BadToken, token.Location, "Identifier expected");
+                                else
+                                    Compiler.Emit(WarningCode.DanglingSyntax, token.Location, $"Dangling '{token.PrintableText}' operator does nothing and should be removed");
+                                return expression;
                             }
 
                             operation = new DMASTDereference.FieldOperation {
@@ -2752,6 +2787,20 @@ namespace DMCompiler.Compiler.DM {
                                 "Expected 3 to 5 arguments for rgb()");
 
                         return new DMASTRgb(identifier.Location, callParameters);
+                    }
+                    case "image": {
+                        if (callParameters.Length < 1)
+                            Emit(WarningCode.InvalidArgumentCount, callLoc,
+                                "Expected at least 1 argument for image()");
+
+                        goto default;
+                    }
+                    case "animate": {
+                        if (callParameters.Length is < 1)
+                            Emit(WarningCode.InvalidArgumentCount, callLoc,
+                                "Expected at least 1 argument for animate()");
+
+                        return new DMASTAnimate(identifier.Location, callParameters);
                     }
                     default:
                         return new DMASTProcCall(callLoc, new DMASTCallableProcIdentifier(callLoc, identifier.Identifier), callParameters);

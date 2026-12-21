@@ -16,7 +16,7 @@ using Robust.Shared.Utility;
 
 namespace OpenDreamClient.Interface.Controls;
 
-internal sealed class ControlBrowser : InterfaceControl {
+internal sealed partial class ControlBrowser : InterfaceControl {
     private static readonly Dictionary<string, string> FileExtensionMimeTypes = new() {
         { "css", "text/css" },
         { "html", "text/html" },
@@ -31,9 +31,9 @@ internal sealed class ControlBrowser : InterfaceControl {
         { "txt", "text/plain" }
     };
 
-    [Dependency] private readonly IResourceManager _resourceManager = default!;
-    [Dependency] private readonly IClientNetManager _netManager = default!;
-    [Dependency] private readonly IDreamResourceManager _dreamResource = default!;
+    [Dependency] private IResourceManager _resourceManager = default!;
+    [Dependency] private IClientNetManager _netManager = default!;
+    [Dependency] private IDreamResourceManager _dreamResource = default!;
 
     private readonly ISawmill _sawmill = Logger.GetSawmill("opendream.browser");
 
@@ -139,26 +139,28 @@ internal sealed class ControlBrowser : InterfaceControl {
             if (newUri is {Scheme: "http", Host: "127.0.0.1"}) {
                 Stream stream;
                 HttpStatusCode status;
-                var path = new ResPath(newUri.AbsolutePath);
-                if (!_dreamResource.EnsureCacheFile(newUri.AbsolutePath)) {
+                var resource = new ResPath(newUri.AbsolutePath);
+                var path = HttpUtility.UrlDecode(resource.CanonPath); // files are saved in decoded form
+
+                if (!_dreamResource.EnsureCacheFile(path)) {
                     stream = Stream.Null;
                     status = HttpStatusCode.NotFound;
                 } else {
                     try {
                         stream = _resourceManager.UserData.OpenRead(
-                            _dreamResource.GetCacheFilePath(newUri.AbsolutePath));
+                            _dreamResource.GetCacheFilePath(path));
                         status = HttpStatusCode.OK;
                     } catch (FileNotFoundException) {
                         stream = Stream.Null;
                         status = HttpStatusCode.NotFound;
                     } catch (Exception e) {
-                        _sawmill.Error($"Exception while loading file from {newUri}:\n{e}");
+                        _sawmill.Error($"Exception while loading file from {path}:\n{e}");
                         stream = Stream.Null;
                         status = HttpStatusCode.InternalServerError;
                     }
                 }
 
-                var mimeType = FileExtensionMimeTypes.GetValueOrDefault(path.Extension, "application/octet-stream");
+                var mimeType = FileExtensionMimeTypes.GetValueOrDefault(resource.Extension, "application/octet-stream");
                 context.DoRespondStream(stream, mimeType, status);
             }
         } catch (Exception e) {
@@ -196,7 +198,7 @@ internal sealed class ControlBrowser : InterfaceControl {
         modifiedQuery = modifiedQuery!.Replace('&', ';'); // TODO: More robust parsing
 
         // We can finally call winset
-        _interfaceManager.WinSet(element, modifiedQuery);
+        InterfaceManager.WinSet(element, modifiedQuery);
     }
 
     /// <summary>
@@ -238,8 +240,15 @@ internal sealed class ControlBrowser : InterfaceControl {
             jsonBuilder.Append('"');
             jsonBuilder.Append(HttpUtility.JavaScriptStringEncode(wingetting));
             jsonBuilder.Append("\": ");
-            var result = _interfaceManager.WinGet(elementId, wingetting, forceJson: forceJson);
-            jsonBuilder.Append(result);
+
+            var result = InterfaceManager.WinGet(elementId, wingetting, forceJson: forceJson);
+            if (forceJson) {
+                jsonBuilder.Append(result);
+            } else {
+                jsonBuilder.Append('"');
+                jsonBuilder.Append(HttpUtility.JavaScriptStringEncode(result));
+                jsonBuilder.Append('"');
+            }
         }
 
         jsonBuilder.Append(" }");
@@ -252,14 +261,14 @@ internal sealed class ControlBrowser : InterfaceControl {
     private void OnShowEvent() {
         ControlDescriptorBrowser controlDescriptor = (ControlDescriptorBrowser)ControlDescriptor;
         if (!string.IsNullOrWhiteSpace(controlDescriptor.OnShowCommand.Value)) {
-            _interfaceManager.RunCommand(controlDescriptor.OnShowCommand.AsRaw());
+            InterfaceManager.RunCommand(controlDescriptor.OnShowCommand.AsRaw());
         }
     }
 
     private void OnHideEvent() {
         ControlDescriptorBrowser controlDescriptor = (ControlDescriptorBrowser)ControlDescriptor;
         if (!string.IsNullOrWhiteSpace(controlDescriptor.OnHideCommand.Value)) {
-            _interfaceManager.RunCommand(controlDescriptor.OnHideCommand.AsRaw());
+            InterfaceManager.RunCommand(controlDescriptor.OnHideCommand.AsRaw());
         }
     }
 }

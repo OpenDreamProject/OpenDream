@@ -1,6 +1,8 @@
-﻿using System.Text;
-using OpenDreamShared.Dream;
+﻿using OpenDreamShared.Dream;
 using Robust.Shared.Utility;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OpenDreamClient.Interface.Html;
 
@@ -10,6 +12,9 @@ public static class HtmlParser {
 
     private static readonly ISawmill Sawmill;
     private static readonly HashSet<string> WarnedAttributes = new();
+
+    private static Regex? _attributeMatchRegex;
+    private static Regex AttributeMatchRegex => _attributeMatchRegex ??= new Regex(@"[^ =]+(?:=(?:\w+|""[^""]*""|'[^']*'))?");
 
     static HtmlParser() {
         Sawmill = IoCManager.Resolve<ILogManager>().GetSawmill("opendream.html_parser");
@@ -31,6 +36,11 @@ public static class HtmlParser {
 
             appendTo.AddText(currentText.ToString());
             currentText.Clear();
+        }
+
+        void SkipComment() {
+            while ((i - 2 < 0 || (text[i - 2] != '-' || text[i - 1] != '-' || text[i] != '>')) && text.Length > 2)
+                i++;
         }
 
         for (i = 0; i < text.Length; i++) {
@@ -67,11 +77,24 @@ public static class HtmlParser {
                     }
 
                     string insideTag = currentText.ToString();
-                    string[] attributes = insideTag.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    string[] attributes = AttributeMatchRegex.Matches(insideTag)
+                        .Where(x => x.Length > 0)
+                        .Select(x => x.Value)
+                        .ToArray();
                     string tagType = attributes[0].ToLowerInvariant();
 
                     currentText.Clear();
+
                     bool isSelfClosing = IsSelfClosing(tagType, attributes);
+
+                    // remove self-closing slash if attached to tagType
+                    tagType = tagType.TrimEnd('/');
+
+                    // remove self-closing slash at end of attributes, if present
+                    if (attributes.Length > 0) {
+                        attributes[^1] = attributes[^1].TrimEnd('/');
+                    }
+
                     if (closingTag) {
                         if (isSelfClosing) {
                             // ignore closing tags of void elements since they don't
@@ -88,11 +111,21 @@ public static class HtmlParser {
                         appendTo.Pop();
                         tags.Pop();
                     } else {
+                        // If a comment contained other HTML tags, we need to make sure those also
+                        // get skipped.
+                        if (tagType == "!--") {
+                            SkipComment();
+                            continue;
+                        }
                         if (!isSelfClosing) {
                             tags.Push(tagType);
                         }
 
-                        appendTo.PushTag(new MarkupNode(tagType, null, ParseAttributes(attributes)), selfClosing: isSelfClosing);
+                        if (tagType == "br") {
+                            appendTo.PushNewline();
+                        } else {
+                            appendTo.PushTag(new MarkupNode(tagType, null, ParseAttributes(attributes)), selfClosing: isSelfClosing);
+                        }
                     }
 
                     break;
@@ -109,7 +142,7 @@ public static class HtmlParser {
 
                     if (insideEntity.StartsWith('#')) {
                         if (int.TryParse(insideEntity.Substring(1), out int result)) {
-                            currentText.Append((char) result);
+                            currentText.Append((char)result);
                         }
                     } else {
                         switch (insideEntity) {
@@ -166,7 +199,7 @@ public static class HtmlParser {
      * </summary>
      */
     private static bool IsSelfClosing(string tagType, string[] attributes) {
-        if (attributes[^1] == "/") {
+        if (tagType.EndsWith("/") || attributes[^1].EndsWith("/")) {
             return true;
         }
 
@@ -197,7 +230,8 @@ public static class HtmlParser {
 
         for (int i = 1; i < attributes.Length; i++) { // First one should be the tag type, skip it
             string attribute = attributes[i];
-            if (attribute == "/")
+
+            if (attribute == "") // tag ended with a detached self-closing slash
                 continue;
 
             int equalsIndex = attribute.IndexOf('=');
@@ -218,7 +252,7 @@ public static class HtmlParser {
                     break;
                 case "color":
                     if (!Color.TryFromName(attributeTextValue, out var color))
-                        color = Color.TryFromHex(attributeTextValue) ?? Color.Black;
+                        color = Color.TryFromHex(attributeTextValue, out var parsedColor) ? parsedColor : Color.Black;
 
                     parameter = new(color);
                     break;

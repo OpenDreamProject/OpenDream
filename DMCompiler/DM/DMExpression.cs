@@ -18,6 +18,10 @@ internal abstract class DMExpression(Location location) {
 
     // Attempt to create a json-serializable version of this expression
     public virtual bool TryAsJsonRepresentation(DMCompiler compiler, out object? json) {
+        // If this can be const-folded, then we can represent this as JSON
+        if (TryAsConstant(compiler, out var constant))
+            return constant.TryAsJsonRepresentation(compiler, out json);
+
         json = null;
         return false;
     }
@@ -25,6 +29,21 @@ internal abstract class DMExpression(Location location) {
     // Emits code that pushes the result of this expression to the proc's stack
     // May throw if this expression is unable to be pushed to the stack
     public abstract void EmitPushValue(ExpressionContext ctx);
+
+    // Emits code that jumps to label when this expression's truthiness equals jumpWhen, and falls through otherwise
+    public virtual void EmitBranch(ExpressionContext ctx, string label, bool jumpWhen) {
+        if (TryAsConstant(ctx.Compiler, out var constant)) {
+            if (constant.IsTruthy() == jumpWhen)
+                ctx.Proc.Jump(label);
+            return;
+        }
+
+        EmitPushValue(ctx);
+        if (jumpWhen)
+            ctx.Proc.JumpIfTrue(label);
+        else
+            ctx.Proc.JumpIfFalse(label);
+    }
 
     public enum ShortCircuitMode {
         // If a dereference is short-circuited due to a null conditional, the short-circuit label should be jumped to with null NOT on top of the stack
@@ -42,6 +61,11 @@ internal abstract class DMExpression(Location location) {
     public virtual DMReference EmitReference(ExpressionContext ctx, string endLabel, ShortCircuitMode shortCircuitMode = ShortCircuitMode.KeepNull) {
         ctx.Compiler.Emit(WarningCode.BadExpression, Location, "attempt to reference r-value");
         return DMReference.Invalid;
+    }
+
+    public virtual void EmitPushIsSaved(ExpressionContext ctx) {
+        ctx.Compiler.Emit(WarningCode.BadArgument, Location, $"can't get issaved() value of {this}");
+        ctx.Proc.PushNullAndError();
     }
 
     /// <summary>

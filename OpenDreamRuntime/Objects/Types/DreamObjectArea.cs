@@ -1,8 +1,11 @@
-﻿using OpenDreamShared.Dream;
+using OpenDreamShared.Dream;
 
 namespace OpenDreamRuntime.Objects.Types;
 
 public sealed class DreamObjectArea : DreamObjectAtom {
+    // Areas are reference counted, but BYOND never garbage collects them
+    public override bool ShouldGarbageCollect => false;
+
     public int X {
         get {
             UpdateCoordinateCache();
@@ -39,6 +42,12 @@ public sealed class DreamObjectArea : DreamObjectAtom {
         AtomManager.SetAtomAppearance(this, AtomManager.GetAppearanceFromDefinition(ObjectDefinition));
     }
 
+    protected override void HandleDeletion() {
+        _contents.DecRef();
+        _contents.Delete();
+        base.HandleDeletion();
+    }
+
     /// <summary>
     /// Forces us to find the up-to-date "lowest" turf on next coordinate var access
     /// </summary>
@@ -58,6 +67,7 @@ public sealed class DreamObjectArea : DreamObjectAtom {
                 value = new(Z);
                 return true;
             case "contents":
+                _contents.IncRef();
                 value = new(_contents);
                 return true;
             default:
@@ -70,7 +80,7 @@ public sealed class DreamObjectArea : DreamObjectAtom {
             case "x":
             case "y":
             case "z":
-                throw new Exception($"Cannot set coordinate var '{varName}' on an area");
+                throw new DMException($"Cannot set coordinate var '{varName}' on an area");
             case "contents":
                 // TODO
                 break;

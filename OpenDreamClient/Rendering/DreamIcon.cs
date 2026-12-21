@@ -28,13 +28,6 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
 
     private DMIResource? _dmi;
 
-    public int AnimationFrame {
-        get {
-            UpdateAnimation();
-            return _animationFrame;
-        }
-    }
-
     [ViewVariables]
     public ImmutableAppearance? Appearance {
         get => CalculateAnimatedAppearance();
@@ -42,6 +35,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
             if (_appearance?.Equals(value) is true)
                 return;
 
+            _lastAppearanceChange = gameTiming.CurTime;
             _appearance = value;
             UpdateIcon();
         }
@@ -52,14 +46,15 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     //acts as a cache for the mutable appearance, so we don't have to ToMutable() every frame
     private MutableAppearance? _animatedAppearance;
     private AtomDirection _direction;
+    private string? _iconState;
 
     // TODO: We could cache these per-appearance instead of per-atom
     public IRenderTexture? CachedTexture {
-        get => _cachedTexture;
+        get;
         private set {
-            if (_cachedTexture != null)
-                renderTargetPool.Return(_cachedTexture);
-            _cachedTexture = value;
+            if (field != null)
+                renderTargetPool.Return(field);
+            field = value;
         }
     }
 
@@ -67,16 +62,16 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     public Texture? LastRenderedTexture;
 
     private int _animationFrame;
+    private TimeSpan _lastAppearanceChange = gameTiming.CurTime;
     private List<AppearanceAnimation>? _appearanceAnimations;
     private int _appearanceAnimationsLoops;
     private Box2? _cachedAABB;
     private bool _textureDirty = true;
     private bool _animationComplete;
-    private IRenderTexture? _cachedTexture;
 
     public DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfaceManager interfaceManager, IGameTiming gameTiming, IClyde clyde, ClientAppearanceSystem appearanceSystem, uint appearanceId,
-        AtomDirection? parentDir = null) : this(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem) {
-        SetAppearance(appearanceId, parentDir);
+        AtomDirection? parentDir = null, string? parentIconState = null) : this(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem) {
+        SetAppearance(appearanceId, parentDir, parentIconState);
     }
 
     public void Dispose() {
@@ -93,10 +88,10 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
                 return null;
 
             var dmi = flick?.Icon ?? DMI;
-            var iconState = flick?.IconState ?? Appearance.IconState;
-            var animationFrame = flick?.GetAnimationFrame(gameTiming) ?? AnimationFrame;
+            var iconState = flick?.IconState ?? _iconState;
+            var animationFrame = flick?.GetAnimationFrame(gameTiming) ?? GetAnimationFrame();
             if (animationFrame == -1) // A flick returns -1 for a finished animation
-                animationFrame = AnimationFrame;
+                animationFrame = GetAnimationFrame();
             if (CachedTexture != null && !_textureDirty && flick == null)
                 return CachedTexture.Texture;
 
@@ -129,7 +124,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
         return CachedTexture?.Texture;
     }
 
-    public void SetAppearance(uint? appearanceId, AtomDirection? parentDir = null) {
+    public void SetAppearance(uint? appearanceId, AtomDirection? parentDir = null, string? parentIconState = null) {
         // End any animations that are currently happening
         // Note that this isn't faithful to the original behavior
         EndAppearanceAnimation(null);
@@ -146,6 +141,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
                 _direction = appearance.Direction;
             }
 
+            _iconState = appearance.IconState ?? parentIconState;
             Appearance = appearance;
         });
     }
@@ -201,12 +197,12 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
 
     public void GetWorldAABB(Vector2 worldPos, ref Box2? aabb) {
         if (DMI != null && Appearance != null) {
-            Vector2 size = DMI.IconSize / (float)interfaceManager.IconSize;
-            Vector2 pixelOffset = Appearance.TotalPixelOffset / (float)interfaceManager.IconSize;
+            var size = DMI.IconSize / (float)interfaceManager.IconSize;
+            var pixelOffset = Appearance.TotalPixelOffset / (float)interfaceManager.IconSize;
 
             worldPos += pixelOffset;
 
-            Box2 thisAABB = Box2.CenteredAround(worldPos, size);
+            var thisAABB = Box2.CenteredAround(worldPos, size);
             aabb = aabb?.Union(thisAABB) ?? thisAABB;
         }
 
@@ -219,22 +215,25 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
         }
     }
 
-    private void UpdateAnimation() {
+    public int GetAnimationFrame() => GetAnimationFrame(_iconState, _direction);
+
+    public int GetAnimationFrame(string? iconState, AtomDirection dir) {
         if(DMI == null || Appearance == null || _animationComplete)
-            return;
+            return _animationFrame;
 
-        DMIParser.ParsedDMIState? dmiState = DMI.Description.GetStateOrDefault(Appearance.IconState);
+        DMIParser.ParsedDMIState? dmiState = DMI.Description.GetStateOrDefault(iconState);
         if(dmiState == null)
-            return;
-        DMIParser.ParsedDMIFrame[] frames = dmiState.GetFrames(_direction);
+            return _animationFrame;
+        DMIParser.ParsedDMIFrame[] frames = dmiState.GetFrames(dir);
 
-        if (frames.Length <= 1) return;
+        if (frames.Length <= 1)
+            return 0;
 
-        var oldFrame = _animationFrame;
-        var currentGameTicks = gameTiming.CurTime.Ticks;
-        var sequenceDuration = frames.Aggregate(TimeSpan.Zero, (duration, frame) => duration + frame.Delay);
-        var durationDiff = new TimeSpan(currentGameTicks % sequenceDuration.Ticks);
         var noLoop = !dmiState.Loop;
+        var oldFrame = _animationFrame;
+        var animationTick = gameTiming.CurTime.Ticks - (noLoop ? _lastAppearanceChange.Ticks : 0);
+        var sequenceDuration = frames.Aggregate(TimeSpan.Zero, (duration, frame) => duration + frame.Delay);
+        var durationDiff = new TimeSpan(animationTick % sequenceDuration.Ticks);
 
         _animationFrame = 0;
         while (durationDiff >= frames[_animationFrame].Delay) {
@@ -245,12 +244,16 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
             if (noLoop && _animationFrame == frames.Length - 1) {
                 _animationComplete = true;
                 break;
-            } else if (_animationFrame == frames.Length)
+            }
+
+            if (_animationFrame == frames.Length)
                 _animationFrame = 0;
         }
 
         if (oldFrame != _animationFrame)
             DirtyTexture();
+
+        return _animationFrame;
     }
 
     private ImmutableAppearance? CalculateAnimatedAppearance() {
@@ -487,7 +490,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
 
         Overlays.Clear();
         foreach (var overlayAppearance in Appearance.Overlays) {
-            DreamIcon overlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, overlayAppearance.MustGetId(), _direction);
+            DreamIcon overlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, overlayAppearance.MustGetId(), _direction, _iconState);
             overlay.SizeChanged += CheckSizeChange;
 
             Overlays.Add(overlay);
@@ -495,7 +498,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
 
         Underlays.Clear();
         foreach (var underlayAppearance in Appearance.Underlays) {
-            DreamIcon underlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, underlayAppearance.MustGetId(), _direction);
+            DreamIcon underlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, underlayAppearance.MustGetId(), _direction, _iconState);
             underlay.SizeChanged += CheckSizeChange;
 
             Underlays.Add(underlay);

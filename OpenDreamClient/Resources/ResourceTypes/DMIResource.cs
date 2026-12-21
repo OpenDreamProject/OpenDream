@@ -4,6 +4,7 @@ using OpenDreamShared.Resources;
 using Robust.Client.Graphics;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace OpenDreamClient.Resources.ResourceTypes;
 
@@ -48,6 +49,28 @@ public sealed class DMIResource : DreamResource {
             return _states.TryGetValue(string.Empty, out var state) ? state : null; // Default state, if one exists
 
         return _states[stateName];
+    }
+
+    public ICursor? GetStateAsImage(IClyde clyde, string? stateName) {
+        using var dmiStream = new MemoryStream(Data);
+        var description = DMIParser.ParseDMI(dmiStream);
+
+        dmiStream.Seek(0, SeekOrigin.Begin);
+
+        Image<Rgba32> image = Image.Load<Rgba32>(dmiStream);
+        var state = description.GetStateOrDefault(stateName);
+        if (!(state?.Directions.TryGetValue(AtomDirection.South, out var frames) ?? false))
+            return null;
+
+        var stateImage = image.Clone(clone => {
+            var frame = frames[0];
+
+            clone.Crop(new Rectangle(frame.X, frame.Y, frame.X + description.Width, frame.Y + description.Height));
+        });
+
+        var hotspot = state.Hotspot ?? (0, stateImage.Height - 1); // Default to the top-left
+        var cursor = clyde.CreateCursor(stateImage, hotspot);
+        return cursor;
     }
 
     public struct State {

@@ -61,6 +61,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DMReference.Type.ListIndex: return DMReference.ListIndex;
             case DMReference.Type.Caller: return DMReference.Caller;
             case DMReference.Type.Callee: return DMReference.Callee;
+            case DMReference.Type.NoRef: return new DMReference { RefType = DMReference.Type.NoRef };
             default: throw new Exception($"Invalid reference type {refType}");
         }
     }
@@ -114,6 +115,8 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.Combine:
             case DreamProcOpcode.Increment:
             case DreamProcOpcode.Decrement:
+            case DreamProcOpcode.PreIncrement:
+            case DreamProcOpcode.PreDecrement:
             case DreamProcOpcode.Mask:
             case DreamProcOpcode.MultiplyReference:
             case DreamProcOpcode.DivideReference:
@@ -141,10 +144,14 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.CreateObject:
             case DreamProcOpcode.Gradient:
             case DreamProcOpcode.Rgb:
+            case DreamProcOpcode.Animate:
                 return (opcode, (DMCallArgumentsType)ReadByte(), ReadInt());
 
             case DreamProcOpcode.Call:
                 return (opcode, ReadReference(), (DMCallArgumentsType)ReadByte(), ReadInt());
+
+            case DreamProcOpcode.CreateObjectDirect:
+                return (opcode, ReadInt(), (DMCallArgumentsType)ReadByte(), ReadInt());
 
             case DreamProcOpcode.CreateList:
             case DreamProcOpcode.CreateAssociativeList:
@@ -158,6 +165,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.SwitchCaseRange:
             case DreamProcOpcode.Jump:
             case DreamProcOpcode.JumpIfFalse:
+            case DreamProcOpcode.JumpIfTrue:
             case DreamProcOpcode.PushType:
             case DreamProcOpcode.PushProc:
             case DreamProcOpcode.MassConcatenation:
@@ -175,6 +183,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.JumpIfTrueReference:
             case DreamProcOpcode.JumpIfFalseReference:
             case DreamProcOpcode.JumpIfReferenceFalse:
+            case DreamProcOpcode.JumpIfReferenceNotNull:
                 return (opcode, ReadReference(), ReadInt());
 
             case DreamProcOpcode.Try:
@@ -286,7 +295,11 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
                     or DreamProcOpcode.SwitchCase
                     or DreamProcOpcode.SwitchCaseRange
                     or DreamProcOpcode.Jump
-                    or DreamProcOpcode.JumpIfFalse, int jumpPosition):
+                    or DreamProcOpcode.JumpIfFalse
+                    or DreamProcOpcode.JumpIfTrue
+                    or DreamProcOpcode.JumpIfNull
+                    or DreamProcOpcode.JumpIfNullNoPop
+                    or DreamProcOpcode.TryNoValue, int jumpPosition):
                 text.AppendFormat("0x{0:x}", jumpPosition);
                 break;
 
@@ -304,14 +317,51 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
 
             case (DreamProcOpcode.JumpIfFalseReference
                     or DreamProcOpcode.JumpIfTrueReference
-                    or DreamProcOpcode.JumpIfReferenceFalse, DMReference reference, int jumpPosition):
+                    or DreamProcOpcode.JumpIfReferenceFalse
+                    or DreamProcOpcode.JumpIfReferenceNotNull, DMReference reference, int jumpPosition):
                 text.Append(reference.ToString());
+                text.AppendFormat(" 0x{0:x}", jumpPosition);
+                break;
+
+            case (DreamProcOpcode.Try, int jumpPosition, DMReference reference):
+                text.AppendFormat("0x{0:x}", jumpPosition);
+                text.Append(' ');
+                text.Append(reference.ToString());
+                break;
+
+            case (DreamProcOpcode.Enumerate, int enumeratorId, DMReference reference, int jumpPosition):
+                text.Append(enumeratorId);
+                text.Append(' ');
+                text.Append(reference.ToString());
+                text.AppendFormat(" 0x{0:x}", jumpPosition);
+                break;
+
+            case (DreamProcOpcode.EnumerateAssoc, int enumeratorId, DMReference assocReference,
+                DMReference outputReference, int jumpPosition):
+                text.Append(enumeratorId);
+                text.Append(' ');
+                text.Append(assocReference.ToString());
+                text.Append(' ');
+                text.Append(outputReference.ToString());
+                text.AppendFormat(" 0x{0:x}", jumpPosition);
+                break;
+
+            case (DreamProcOpcode.EnumerateNoAssign, int enumeratorId, int jumpPosition):
+                text.Append(enumeratorId);
                 text.AppendFormat(" 0x{0:x}", jumpPosition);
                 break;
 
             case (DreamProcOpcode.PushType
                     or DreamProcOpcode.IsTypeDirect, int type):
                 text.Append(getTypePath(type));
+                break;
+
+            case (DreamProcOpcode.CreateObjectDirect, int type, DMCallArgumentsType argType, int stackSize):
+                text.Append(getTypePath(type));
+                text.Append(' ');
+                text.Append(argType);
+                text.Append(' ');
+                text.Append(stackSize);
                 break;
 
             case (DreamProcOpcode.CreateFilteredListEnumerator, int enumeratorId, int type):
@@ -425,20 +475,26 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
                     or DreamProcOpcode.SwitchCaseRange
                     or DreamProcOpcode.Jump
                     or DreamProcOpcode.JumpIfFalse
+                    or DreamProcOpcode.JumpIfTrue
+                    or DreamProcOpcode.JumpIfNull
+                    or DreamProcOpcode.JumpIfNullNoPop
                     or DreamProcOpcode.TryNoValue, int jumpPosition):
                 return jumpPosition;
             case (DreamProcOpcode.JumpIfFalseReference
                     or DreamProcOpcode.JumpIfTrueReference
-                    or DreamProcOpcode.JumpIfReferenceFalse, DMReference, int jumpPosition):
+                    or DreamProcOpcode.JumpIfReferenceFalse
+                    or DreamProcOpcode.JumpIfReferenceNotNull, DMReference, int jumpPosition):
                 return jumpPosition;
             case (DreamProcOpcode.SwitchOnFloat
                     or DreamProcOpcode.SwitchOnString, float or string, int jumpPosition):
                 return jumpPosition;
             case (DreamProcOpcode.Try, int jumpPosition, DMReference):
                 return jumpPosition;
-            case (DreamProcOpcode.Enumerate, DMReference, int jumpPosition):
+            case (DreamProcOpcode.Enumerate, int, DMReference, int jumpPosition):
                 return jumpPosition;
-            case (DreamProcOpcode.EnumerateAssoc, DMReference, DMReference, DMReference, int jumpPosition):
+            case (DreamProcOpcode.EnumerateAssoc, int, DMReference, DMReference, int jumpPosition):
+                return jumpPosition;
+            case (DreamProcOpcode.EnumerateNoAssign, int, int jumpPosition):
                 return jumpPosition;
             default:
                 return null;

@@ -1,52 +1,39 @@
-﻿using OpenDreamShared.Dream;
-using Robust.Shared.Serialization.Manager;
-using Robust.Shared.Serialization.Markdown.Mapping;
+using OpenDreamShared.Dream;
 
 namespace OpenDreamRuntime.Objects.Types;
 
 public sealed class DreamObjectFilter(DreamObjectDefinition objectDefinition) : DreamObject(objectDefinition) {
-    public static readonly Dictionary<DreamFilter, DreamFilterList> FilterAttachedTo = new();
-
     public override bool ShouldCallNew => false;
 
     public DreamFilter Filter;
 
-    protected override void HandleDeletion(bool possiblyThreaded) {
-        // SAFETY: Attachment dictionary is not threadsafe, no reason to change this.
-        if (possiblyThreaded) {
-            EnterIntoDelQueue();
-            return;
-        }
+    /// <summary>
+    /// The filter list this filter was read from, or null for a standalone <c>filter()</c>.
+    /// Writing a var updates that list. Adding the filter to another list stores a copy.
+    /// </summary>
+    public FiltersList? AttachedTo;
 
-        base.HandleDeletion(possiblyThreaded);
+    protected override bool TryGetVar(string varName, out DreamValue value) {
+        if (DreamFilterHelpers.TryGetVar(Filter, varName, ObjectTree, out value))
+            return true;
+        if (varName is "vars" or "parent_type" or "tag")
+            return base.TryGetVar(varName, out value);
 
-        FilterAttachedTo.Remove(Filter);
+        throw new DMException($"Cannot get value of undefined var \"{varName}\" on {Filter.FilterType} filter");
     }
 
-    // TODO: Variable getting
-
     protected override void SetVar(string varName, DreamValue value) {
-        if (FilterAttachedTo.TryGetValue(Filter, out var attachedTo)) {
-            int index = attachedTo.GetIndexOfFilter(Filter);
-            Type filterType = Filter.GetType();
+        var newFilter = DreamFilterHelpers.SetVar(Filter, varName, value);
+        if (ReferenceEquals(newFilter, Filter))
+            return;
 
-            // Create a new mapping with the modified value and replace the DreamFilter with it
-            MappingDataNode mapping = (MappingDataNode)SerializationManager.WriteValue(filterType, Filter);
-            mapping.Remove(varName);
-            mapping.Add(varName, new DreamValueDataNode(value));
-            if (SerializationManager.Read(filterType, mapping) is not DreamFilter newFilter)
-                return;
-            if (newFilter.Equals(Filter)) // No change
-                return;
-
-            Filter = newFilter;
-            attachedTo.SetFilter(index, newFilter);
-        }
+        AttachedTo?.ReplaceFilter(Filter, newFilter, varName);
+        Filter = newFilter;
     }
 
     public static DreamObjectFilter? TryCreateFilter(DreamObjectTree objectTree, IEnumerable<(string Name, DreamValue Value)> properties) {
         Type? filterType = null;
-        MappingDataNode attributes = new();
+        var propertyList = new List<(string Name, DreamValue Value)>();
 
         foreach (var property in properties) {
             if (property.Value.IsNull)
@@ -56,30 +43,26 @@ public sealed class DreamObjectFilter(DreamObjectDefinition objectDefinition) : 
                 filterType = DreamFilter.GetType(filterTypeName);
             }
 
-            attributes.Add(property.Name, new DreamValueDataNode(property.Value));
+            propertyList.Add(property);
         }
 
         if (filterType == null)
             return null;
 
-        var serializationManager = IoCManager.Resolve<ISerializationManager>();
-
-        DreamFilter? filter = serializationManager.Read(filterType, attributes) as DreamFilter;
-        if (filter is null)
-            throw new Exception($"Failed to create filter of type {filterType}");
+        var filter = DreamFilterHelpers.Create(filterType, propertyList);
 
         var filterObject = objectTree.CreateObject<DreamObjectFilter>(objectTree.Filter);
         filterObject.Filter = filter;
         return filterObject;
     }
 
-    public static DreamObjectFilter? TryCreateFilter(DreamObjectTree objectTree, DreamList list) {
-        static IEnumerable<(string, DreamValue)> EnumerateProperties(DreamList list) {
-            foreach (var key in list.EnumerateValues()) {
+    public static DreamObjectFilter? TryCreateFilter(DreamObjectTree objectTree, DantomList list) {
+        static IEnumerable<(string, DreamValue)> EnumerateProperties(DantomList list) {
+            foreach (var key in list.Enumerate()) {
                 if (!key.TryGetValueAsString(out var keyStr))
                     continue;
 
-                var value = list.GetValue(key);
+                using var value = list.GetElement(key);
                 if (value.IsNull)
                     continue;
 

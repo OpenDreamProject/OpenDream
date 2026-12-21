@@ -22,28 +22,29 @@ using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 using SixLabors.ImageSharp;
 using System.Linq;
+using System.Web;
 using Robust.Shared.Map;
 
 namespace OpenDreamClient.Interface;
 
-internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
+internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
     private static readonly ResPath DefaultInterfaceFile = new("/OpenDream/DefaultInterface.dmf");
 
-    [Dependency] private readonly IClyde _clyde = default!;
-    [Dependency] private readonly IBaseClient _client = default!;
-    [Dependency] private readonly IEyeManager _eyeManager = default!;
-    [Dependency] private readonly IClientNetManager _netManager = default!;
-    [Dependency] private readonly IDreamResourceManager _dreamResource = default!;
-    [Dependency] private readonly IResourceManager _resourceManager = default!;
-    [Dependency] private readonly IFileDialogManager _fileDialogManager = default!;
-    [Dependency] private readonly ISerializationManager _serializationManager = default!;
-    [Dependency] private readonly IEntitySystemManager _entitySystemManager = default!;
-    [Dependency] private readonly IInputManager _inputManager = default!;
-    [Dependency] private readonly IUserInterfaceManager _uiManager = default!;
-    [Dependency] private readonly IRobustRandom _random = default!;
-    [Dependency] private readonly ITimerManager _timerManager = default!;
-    [Dependency] private readonly IUriOpener _uriOpener = default!;
-    [Dependency] private readonly IGameController _gameController = default!;
+    [Dependency] private IClyde _clyde = default!;
+    [Dependency] private IBaseClient _client = default!;
+    [Dependency] private IEyeManager _eyeManager = default!;
+    [Dependency] private IClientNetManager _netManager = default!;
+    [Dependency] private IDreamResourceManager _dreamResource = default!;
+    [Dependency] private IResourceManager _resourceManager = default!;
+    [Dependency] private IFileDialogManager _fileDialogManager = default!;
+    [Dependency] private ISerializationManager _serializationManager = default!;
+    [Dependency] private IEntitySystemManager _entitySystemManager = default!;
+    [Dependency] private IInputManager _inputManager = default!;
+    [Dependency] private IUserInterfaceManager _uiManager = default!;
+    [Dependency] private IRobustRandom _random = default!;
+    [Dependency] private ITimerManager _timerManager = default!;
+    [Dependency] private IUriOpener _uriOpener = default!;
+    [Dependency] private IGameController _gameController = default!;
 
     private readonly ISawmill _sawmill = Logger.GetSawmill("opendream.interface");
 
@@ -58,6 +59,7 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
     public Dictionary<string, InterfaceMenu> Menus { get; } = new();
     public Dictionary<string, InterfaceMacroSet> MacroSets { get; } = new();
     private Dictionary<WindowId, ControlWindow> ClydeWindowIdToControl { get; } = new();
+    public CursorHolder Cursors { get; private set; } = default!;
 
     public ViewRange View {
         get => _view;
@@ -102,13 +104,19 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
         LoadInterface(interfaceDescriptor);
     }
 
-    public void Initialize() {
+    private void SetupBaseDreamBinds() {
         // Set up the middle-mouse button keybind
         _inputManager.Contexts.GetContext("common").AddFunction(OpenDreamKeyFunctions.MouseMiddle);
         _inputManager.RegisterBinding(new KeyBindingRegistration() {
             Function = OpenDreamKeyFunctions.MouseMiddle,
             BaseKey = Keyboard.Key.MouseMiddle
         });
+    }
+
+    public void Initialize() {
+        SetupBaseDreamBinds();
+
+        Cursors = new(_clyde);
 
         _netManager.RegisterNetMessage<MsgUpdateStatPanels>(RxUpdateStatPanels);
         _netManager.RegisterNetMessage<MsgSelectStatPanel>(RxSelectStatPanel);
@@ -196,7 +204,7 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
                 browser.SetFileSource(null);
             }
         } else if (pBrowse.HtmlSource != null) {
-            var htmlFileName = $"browse{_random.Next()}"; // TODO: Possible collisions and explicit file names
+            var htmlFileName = $"browse_{pBrowse.Window}_{_random.Next()}"; // TODO: Possible collisions and explicit file names
             ControlBrowser? outputBrowser = referencedElement as ControlBrowser;
 
             if (outputBrowser == null) {
@@ -326,6 +334,14 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
         IconSize = msg.IconSize;
         View = msg.View;
         ShowPopupMenus = msg.ShowPopupMenus;
+        if (msg.CursorResource != 0)
+            _dreamResource.LoadResourceAsync<DMIResource>(msg.CursorResource, resource => {
+                //TODO should trigger a cursor update immediately
+                Cursors = new(_clyde, resource);
+            });
+        else {
+            Cursors = new(_clyde); //reset to default
+        }
     }
 
     private void ShowPrompt(PromptWindow prompt) {
@@ -441,7 +457,7 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
     public void RunCommand(string fullCommand, bool repeating = false) {
         switch (fullCommand) {
             case not null when fullCommand.StartsWith(".quit"):
-                IoCManager.Resolve<IClientNetManager>().ClientDisconnect(".quit used");
+                _gameController.Shutdown(".quit used");
                 break;
 
             case not null when fullCommand.StartsWith(".screenshot"):
@@ -621,55 +637,38 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
     }
 
     public void WinSet(string? controlId, string winsetParams) {
-        DMFParser parser;
-        try{
-            var lexer = new DMFLexer(winsetParams);
-            parser = new DMFParser(lexer, _serializationManager);
-        } catch (Exception e) {
-            _sawmill.Error($"Error parsing winset: {e}");
-            return;
-        }
-
-        bool CheckParserErrors() {
-            if (parser.Errors.Count <= 0)
-                return false;
-
-            foreach (string error in parser.Errors) {
-                _sawmill.Error(error);
-            }
-
-            return true;
-        }
+        // The server runs these through list2params first
+        var winsets = ParamsHelpers.EnumerateParams2List(winsetParams);
 
         if (string.IsNullOrEmpty(controlId)) {
-            List<DMFWinSet> winSets = parser.GlobalWinSet();
-
-            if (CheckParserErrors())
-                return;
+            var parsedWinsets = winsets.ToDictionary(
+                winset => winset.Key,
+                winset => DMFParser.GlobalWinSet(winset.Key, winset.Value as string ?? "", _serializationManager)
+            );
 
             // id=abc overrides the elements of other winsets without an element
-            string? elementOverride = winSets.FirstOrDefault(winSet => winSet.Element == null && winSet.Attribute == "id")?.Value;
+            string? elementOverride = parsedWinsets.GetValueOrDefault("id")?.Value;
 
-            foreach (DMFWinSet winSet in winSets) {
-                if (winSet.Attribute == "id") // This is used to set the target, not an actual winset
+            foreach (var (winsetKey, parsed) in parsedWinsets) {
+                if (winsetKey is "id" || parsed is null) { // "id" is used to set the target, not an actual winset
                     continue;
+                } else if (winsetKey is "command" ) {
+                    RunCommand(HandleEmbeddedWinget(controlId, parsed.Value, out _));
+                    continue;
+                }
 
-                string? elementId = winSet.Element ?? elementOverride;
+                string? elementId = parsed.Element ?? elementOverride;
 
                 if (elementId == null) {
-                    if (winSet.Attribute == "command") {
-                        RunCommand(HandleEmbeddedWinget(controlId, winSet.Value, out _));
-                    } else {
-                        _sawmill.Error($"Invalid global winset \"{winsetParams}\"");
-                    }
+                    _sawmill.Error($"Invalid global winset \"{winsetKey}={parsed.Value}\"");
                 } else {
-                    if(winSet.TrueStatements is not null) {
+                    if(parsed.TrueStatements is not null) {
                         InterfaceElement? conditionalElement = FindElementWithId(elementId);
                         if(conditionalElement is null)
                             _sawmill.Error($"Invalid element on ternary condition \"{elementId}\"");
                         else
-                            if(conditionalElement.TryGetProperty(winSet.Attribute, out var conditionalCheckValue) && conditionalCheckValue.Equals(winSet.Value)) {
-                                foreach(DMFWinSet statement in winSet.TrueStatements) {
+                            if(conditionalElement.TryGetProperty(parsed.Attribute, out var conditionalCheckValue) && conditionalCheckValue.Equals(parsed.Value)) {
+                                foreach(DMFWinSet statement in parsed.TrueStatements) {
                                     string statementElementId = statement.Element ?? elementId;
                                     InterfaceElement? statementElement = FindElementWithId(statementElementId);
                                     if(statementElement is not null) {
@@ -678,8 +677,8 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
                                         _sawmill.Error($"Invalid element on ternary \"{statementElementId}\"");
                                     }
                                 }
-                            } else if (winSet.FalseStatements is not null){
-                                foreach(DMFWinSet statement in winSet.FalseStatements) {
+                            } else if (parsed.FalseStatements is not null){
+                                foreach(DMFWinSet statement in parsed.FalseStatements) {
                                     string statementElementId = statement.Element ?? elementId;
                                     InterfaceElement? statementElement = FindElementWithId(statementElementId);
                                     if(statementElement is not null) {
@@ -693,7 +692,7 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
                         InterfaceElement? element = FindElementWithId(elementId);
 
                         if (element != null) {
-                            element.SetProperty(winSet.Attribute, HandleEmbeddedWinget(elementId, winSet.Value, out _), manualWinset: true);
+                            element.SetProperty(parsed.Attribute, HandleEmbeddedWinget(elementId, parsed.Value, out _), manualWinset: true);
                         } else {
                             _sawmill.Error($"Invalid element \"{elementId}\"");
                         }
@@ -702,10 +701,9 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
             }
         } else {
             InterfaceElement? element = FindElementWithId(controlId);
-            var attributes = parser.AttributesValues();
-
-            if (CheckParserErrors())
-                return;
+            var attributes = winsets
+                .Select(pair => (pair.Key, pair.Value as string ?? string.Empty))
+                .ToDictionary();
 
             if (element == null && attributes.TryGetValue("parent", out var parentId)) {
                 var parent = FindElementWithId(parentId);
@@ -816,28 +814,26 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
         var elementIds = controlId.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         if (elementIds.Length == 0) {
-            switch (queryValue) {
+            var queryResult = queryValue switch {
                 // The server will actually never query this because it can predict the answer to be "true"
                 // But also have it here in case a local winget ever wants it
-                case "hwmode":
-                    return "true";
-                case "windows":
-                    return string.Join(';',
-                        Windows.Where(pair => !((WindowDescriptor)pair.Value.ElementDescriptor).IsPane.Value).Select(pair => pair.Key));
-                case "panes":
-                    return string.Join(';',
-                        Windows.Where(pair => ((WindowDescriptor)pair.Value.ElementDescriptor).IsPane.Value).Select(pair => pair.Key));
-                case "menus":
-                    return string.Join(';', Menus.Keys);
-                case "macros":
-                    return string.Join(';', MacroSets.Keys);
-                case "url":
-                    return _netManager.ServerChannel?.RemoteEndPoint.ToString() ?? string.Empty; // TODO: Port should be 0 "if connected to a local .dmb file"
-                case "dpi":
-                    return (_clyde.DefaultWindowScale.X.ToString(CultureInfo.InvariantCulture));
-                default:
-                    _sawmill.Error($"Special winget \"{queryValue}\" is not implemented");
-                    return string.Empty;
+                "hwmode" => "true",
+                "windows" => string.Join(';',
+                        Windows.Where(pair => !pair.Value.WindowDescriptor.IsPane.Value).Select(pair => pair.Key)),
+                "panes" => string.Join(';',
+                        Windows.Where(pair => pair.Value.WindowDescriptor.IsPane.Value).Select(pair => pair.Key)),
+                "menus" => string.Join(';', Menus.Keys),
+                "macros" => string.Join(';', MacroSets.Keys),
+                "url" => _netManager.ServerChannel?.RemoteEndPoint.ToString() ?? string.Empty, // TODO: Port should be 0 "if connected to a local .dmb file"
+                "dpi" => (_clyde.DefaultWindowScale.X.ToString(CultureInfo.InvariantCulture)),
+                _ => null
+            };
+
+            if (queryResult is null) {
+                _sawmill.Error($"Special winget \"{queryValue}\" is not implemented");
+                return string.Empty;
+            } else {
+                return forceJson ? $"\"{HttpUtility.JavaScriptStringEncode(queryResult)}\"" : queryResult;
             }
         } else if (elementIds.Length == 1) {
             return GetProperty(elementIds[0]);
@@ -925,6 +921,7 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
         MacroSets.Clear();
 
         _inputManager.ResetAllBindings();
+        SetupBaseDreamBinds();
     }
 
     private void LoadInterface(InterfaceDescriptor descriptor) {
@@ -1024,6 +1021,31 @@ internal sealed class DreamInterfaceManager : IDreamInterfaceManager {
     }
 }
 
+public sealed class CursorHolder(IClyde clyde) {
+    public readonly ICursor? BaseCursor;
+    public readonly ICursor? DragCursor = clyde.GetStandardCursor(StandardCursorShape.Crosshair);
+    public readonly ICursor? OverCursor;
+    public readonly ICursor? DropCursor = clyde.GetStandardCursor(StandardCursorShape.Hand);
+    public readonly bool AllStateSet;
+
+    public CursorHolder(IClyde clyde, DMIResource resource) : this(clyde) {
+        var allCursor = resource.GetStateAsImage(clyde, "all");
+
+        if (allCursor is not null) { //all overrides all possible states
+            BaseCursor = allCursor;
+            DragCursor = BaseCursor;
+            DropCursor = BaseCursor;
+            OverCursor = BaseCursor;
+            AllStateSet = true;
+        } else {
+            BaseCursor = resource.GetStateAsImage(clyde, "");
+            OverCursor = resource.GetStateAsImage(clyde, "over");
+            DragCursor = resource.GetStateAsImage(clyde, "drag");
+            DropCursor = resource.GetStateAsImage(clyde, "drop");
+        }
+    }
+}
+
 public interface IDreamInterfaceManager {
     Dictionary<string, ControlWindow> Windows { get; }
     Dictionary<string, InterfaceMenu> Menus { get; }
@@ -1035,6 +1057,7 @@ public interface IDreamInterfaceManager {
     public ViewRange View { get; }
     public bool ShowPopupMenus { get; }
     public int IconSize { get; }
+    public CursorHolder Cursors { get; }
 
     void Initialize();
     void FrameUpdate(FrameEventArgs frameEventArgs);

@@ -1,10 +1,11 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.IO;
 using System.Linq;
 using OpenDreamRuntime.Resources;
 using OpenDreamShared.Dream;
 using OpenDreamShared.Resources;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Formats.Png.Chunks;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
@@ -17,6 +18,7 @@ namespace OpenDreamRuntime.Objects;
 
 public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager resourceManager) {
     private static readonly ArrayPool<Rgba32> PixelArrayPool = ArrayPool<Rgba32>.Shared;
+    private static readonly PngEncoder PngEncoder = new() { TextCompressionThreshold = 0 }; // Always encode the description in a zTXt chunk
 
     public int Width, Height;
     public readonly Dictionary<string, IconState> States = new();
@@ -147,7 +149,7 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
         var pngMetadata = dmiImage.Metadata.GetPngMetadata();
         pngMetadata.TextData.Add(pngTextData);
 
-        dmiImage.SaveAsPng(dmiImageStream);
+        dmiImage.SaveAsPng(dmiImageStream, PngEncoder);
 
         IconResource newResource = resourceManager.CreateIconResource(dmiImageStream.GetBuffer(), dmiImage, newDescription);
         _cachedDMI = newResource;
@@ -182,24 +184,22 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
             foreach (var copyStateName in icon.DMI.States.Keys) {
                 InsertState(icon, copyStateName, copyStateName,
                     copyingAllDirs ? null : copyingDirection, copyingAllFrames ? null : copyingFrame,
-                    isConstructor: isConstructor);
+                    forceSouth: isConstructor);
             }
         } else {
             InsertState(icon, isConstructor ? string.Empty : copyingState!, copyingState!,
                 copyingAllDirs ? null : copyingDirection, copyingAllFrames ? null : copyingFrame,
-                isConstructor: isConstructor);
+                forceSouth: isConstructor);
         }
     }
 
     private void InsertState(IconResource icon, string stateName, string copyingState, AtomDirection? dir = null,
-        int? frame = null, bool isConstructor = false) {
+        int? frame = null, bool forceSouth = false) {
         ParsedDMIState? inserting = icon.DMI.GetStateOrDefault(copyingState);
         if (inserting == null)
             return;
 
-        // TODO: Passing "asSouth: isConstructor" here would be the correct behavior
-        // But that currently breaks /icon.Insert(other_icon, dir=...) in some important cases
-        var insertingDirections = inserting.GetFrames(dir, frame - 1, asSouth: false);
+        var insertingDirections = inserting.GetFrames(dir, frame - 1, asSouth: forceSouth);
 
         if (!States.TryGetValue(stateName, out var iconState)) {
             iconState = new IconState();
@@ -285,12 +285,24 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
 }
 
 public interface IDreamIconOperation {
+    /// <summary>
+    /// Called before icon operations are processed.
+    /// </summary>
+    /// <param name="icon">The icon that's being operated on.</param>
     public void OnApply(DreamIcon icon);
+
+    /// <summary>
+    /// For every frame, in every direction, do this.
+    /// </summary>
+    /// <param name="pixels">A span of every pixel in the image sequence.</param>
+    /// <param name="imageSpan">The width of the entire image sequence, in pixels.</param>
+    /// <param name="frame">The index of the current frame.</param>
+    /// <param name="dir">The current direction of the frame.</param>
+    /// <param name="bounds">The width and height of a given frame.</param>
     public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds);
 }
 
-[Virtual]
-public class DreamIconOperationBlend : IDreamIconOperation {
+public abstract class DreamIconOperationBlend : IDreamIconOperation {
     // With the same values as the ICON_* defines in DMStandard
     public enum BlendType {
         Add = 0,
@@ -309,9 +321,6 @@ public class DreamIconOperationBlend : IDreamIconOperation {
         _type = type;
         _xOffset = xOffset;
         _yOffset = yOffset;
-
-        if (_type is not BlendType.Overlay and not BlendType.Underlay and not BlendType.Multiply and not BlendType.Add and not BlendType.Subtract)
-            throw new NotImplementedException($"\"{_type}\" blending is not implemented");
     }
 
     public virtual void OnApply(DreamIcon icon) { }
@@ -324,13 +333,13 @@ public class DreamIconOperationBlend : IDreamIconOperation {
         Rgba32 dst = pixels[dstPixelPosition];
 
         switch (_type) {
+            case BlendType.And: // Byond for reasons known only to God does And as a copy of Add.
             case BlendType.Add: {
                 pixels[dstPixelPosition].R = (byte)Math.Min(dst.R + src.R, byte.MaxValue);
                 pixels[dstPixelPosition].G = (byte)Math.Min(dst.G + src.G, byte.MaxValue);
                 pixels[dstPixelPosition].B = (byte)Math.Min(dst.B + src.B, byte.MaxValue);
 
-                // BYOND uses the smaller of the two alphas
-                pixels[dstPixelPosition].A = Math.Min(dst.A, src.A);
+                pixels[dstPixelPosition].A = (byte)Math.Round((dst.A * src.A)/255.0);
                 break;
             }
             case BlendType.Subtract: {
@@ -338,8 +347,7 @@ public class DreamIconOperationBlend : IDreamIconOperation {
                 pixels[dstPixelPosition].G = (byte)Math.Max(dst.G - src.G, byte.MinValue);
                 pixels[dstPixelPosition].B = (byte)Math.Max(dst.B - src.B, byte.MinValue);
 
-                // BYOND uses the smaller of the two alphas
-                pixels[dstPixelPosition].A = Math.Min(dst.A, src.A);
+                pixels[dstPixelPosition].A = (byte)Math.Round((dst.A * src.A)/255.0);
                 break;
             }
 
@@ -362,13 +370,11 @@ public class DreamIconOperationBlend : IDreamIconOperation {
                     break;
                 }
 
-                pixels[dstPixelPosition].R = (byte) (dst.R + (src.R - dst.R) * src.A / 255);
-                pixels[dstPixelPosition].G = (byte) (dst.G + (src.G - dst.G) * src.A / 255);
-                pixels[dstPixelPosition].B = (byte) (dst.B + (src.B - dst.B) * src.A / 255);
+                pixels[dstPixelPosition].R = (byte) Math.Round(dst.R + (src.R - dst.R) * src.A / 255.0);
+                pixels[dstPixelPosition].G = (byte) Math.Round(dst.G + (src.G - dst.G) * src.A / 255.0);
+                pixels[dstPixelPosition].B = (byte) Math.Round(dst.B + (src.B - dst.B) * src.A / 255.0);
 
-                byte highAlpha = Math.Max(dst.A, src.A);
-                byte lowAlpha = Math.Min(dst.A, src.A);
-                pixels[dstPixelPosition].A = (byte) (highAlpha + (highAlpha * lowAlpha / 255));
+                pixels[dstPixelPosition].A = (byte) Math.Round(dst.A + src.A - (dst.A * src.A)/255.0);
                 break;
             }
             case BlendType.Underlay: {
@@ -376,6 +382,16 @@ public class DreamIconOperationBlend : IDreamIconOperation {
                 (dst, src) = (src, dst);
                 goto case BlendType.Overlay;
             }
+            case BlendType.Or: {
+                pixels[dstPixelPosition].R = (byte)(dst.R | src.R);
+                pixels[dstPixelPosition].G = (byte)(dst.G | src.G);
+                pixels[dstPixelPosition].B = (byte)(dst.B | src.B);
+
+                pixels[dstPixelPosition].A = (byte) Math.Round(dst.A + src.A - (dst.A * src.A)/255.0);
+                break;
+            }
+            default:
+                throw new NotImplementedException($"Blend type {_type} not implemented");
         }
     }
 }
@@ -389,7 +405,7 @@ public sealed class DreamIconOperationBlendImage : DreamIconOperationBlend {
         var resourceManager = IoCManager.Resolve<DreamResourceManager>();
 
         if (!resourceManager.TryLoadIcon(blending, out var blendingIcon)) {
-            throw new Exception($"Value {blending} is not a valid icon to blend");
+            throw new DMException($"Value {blending} is not a valid icon to blend");
         }
 
         _blending = blendingIcon.Texture;
@@ -461,6 +477,250 @@ public sealed class DreamIconOperationBlendColor(DreamIconOperationBlend.BlendTy
                 int dstPixelPosition = (y * imageSpan) + x;
 
                 BlendPixel(pixels, dstPixelPosition, _color);
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationDrawBox(Color rgb, Vector2i startPixel, Vector2i endPixel) : IDreamIconOperation {
+    private readonly Rgba32 _color = new(rgb.RByte, rgb.GByte, rgb.BByte, rgb.AByte);
+    private readonly Vector2i _bottomLeft = Vector2i.ComponentMin(startPixel, endPixel) - 1;
+    private readonly Vector2i _topRight = Vector2i.ComponentMax(startPixel, endPixel);
+
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        // FIXME: This stuff can definitely be calculated once/ahead of time but we can't guarantee this in OnApply
+        var left = Math.Max(_bottomLeft.X, bounds.Left);
+        var top = Math.Max(bounds.Bottom - (_topRight.Y - bounds.Top), bounds.Top);
+        var right = Math.Min(_topRight.X, bounds.Right);
+        var bottom = Math.Min(bounds.Bottom - (_bottomLeft.Y - bounds.Top), bounds.Bottom);
+
+        if (left > right || top > bottom)
+            return; // The box is entirely outside this frame's bounds; nothing to draw
+
+        var workingBounds = new UIBox2i(left, top, right, bottom);
+
+        var endPosY = Math.Min(bounds.Bottom, workingBounds.Bottom);
+        var endPosX = Math.Min(bounds.Right, workingBounds.Right);
+
+        for (int y = workingBounds.Top; y < endPosY; y++) {
+            for (int x = workingBounds.Left; x < endPosX; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                pixels[dstPixelPosition].FromRgba32(_color);
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationFlip(bool flipVertical, bool flipHorizontal) : IDreamIconOperation {
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        //copy step
+        Rgba32[] referencePixels = new Rgba32[bounds.Width * bounds.Height];
+        int i = 0;
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                referencePixels[i++] = pixels[dstPixelPosition];
+            }
+        }
+
+        // flip step
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            var relativeY = y - bounds.Top;
+            int verticalIndex = !flipVertical ? relativeY : (bounds.Height - 1) - relativeY;
+
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                var relativeX = x - bounds.Left;
+                int horizontalIndex = !flipHorizontal ? relativeX : (bounds.Width - 1) - relativeX;
+
+                int dstPixelPosition = (y * imageSpan) + x;
+                int refPixelPosition = verticalIndex * bounds.Width + horizontalIndex;
+                pixels[dstPixelPosition] = referencePixels[refPixelPosition];
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationMapColors(Matrix4x4 colorMatrix, Vector4 vec0, bool calculateTransparency) : IDreamIconOperation {
+    private readonly Vector4 _maxBytes = new(byte.MaxValue);
+    private readonly Vector4 _vecR = colorMatrix[0];
+    private readonly Vector4 _vecG = colorMatrix[1];
+    private readonly Vector4 _vecB = colorMatrix[2];
+    private readonly Vector4 _vecA = colorMatrix[3];
+
+    private static Vector4 GenerateColor(Vector4 vec, byte strength) => vec * strength / byte.MaxValue;
+
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+                var pixelData = pixels[dstPixelPosition];
+
+                Vector4 finalVec = new(0);
+
+                finalVec += GenerateColor(_vecR, pixelData.R);
+                finalVec += GenerateColor(_vecG, pixelData.G);
+                finalVec += GenerateColor(_vecB, pixelData.B);
+                finalVec += GenerateColor(_vecA, pixelData.A);
+                finalVec += vec0;
+
+                // Noting that MapColors preserves pixel color even if the pixel becomes transparent (this is probably a BYOND bug)
+                Rgba32 finalPixel = new(Vector4.Clamp(finalVec, Vector4.Zero, _maxBytes));
+                if(!calculateTransparency)
+                    finalPixel.A = pixelData.A;
+
+                pixels[dstPixelPosition] = finalPixel;
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationSetIntensity(float intensityR, float intensityG, float intensityB) : IDreamIconOperation {
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                // Assumes that RGB are positive floats
+                ref var pixelData = ref pixels[dstPixelPosition];
+                pixelData.R = (byte)Math.Min(MathF.Round(pixelData.R * intensityR), byte.MaxValue);
+                pixelData.G = (byte)Math.Min(MathF.Round(pixelData.G * intensityG), byte.MaxValue);
+                pixelData.B = (byte)Math.Min(MathF.Round(pixelData.B * intensityB), byte.MaxValue);
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationShift(Vector2i shift, bool wrap) : IDreamIconOperation {
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        //copy step
+        Rgba32[] referencePixels = new Rgba32[bounds.Width * bounds.Height];
+        int i = 0;
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                referencePixels[i++] = pixels[dstPixelPosition];
+            }
+        }
+
+        // shift step
+        int shiftY = wrap ? shift.Y % bounds.Height : Math.Clamp(shift.Y, -bounds.Height, bounds.Height);
+        int shiftX = wrap ? shift.X % bounds.Width : Math.Clamp(shift.X, -bounds.Width, bounds.Width);
+
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            bool wrappingY = false;
+            var relativeY = y - bounds.Top + shiftY; // this one is backwards because icons are top to bottom in RT
+            if(relativeY < bounds.Top) {
+                relativeY += bounds.Height;
+                wrappingY = true;
+            } else if (relativeY >= bounds.Bottom) {
+                relativeY -= bounds.Height;
+                wrappingY = true;
+            }
+
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                bool wrappingX = false;
+                var relativeX = x - bounds.Left - shiftX;
+                if(relativeX < bounds.Left) {
+                    relativeX += bounds.Width;
+                    wrappingX = true;
+                } else if (relativeX >= bounds.Right) {
+                    relativeX -= bounds.Width;
+                    wrappingX = true;
+                }
+
+                Rgba32 pickedColor;
+
+                if(!wrap && (wrappingY || wrappingX)) {
+                    pickedColor = default; // transparent
+                } else {
+                    int refPixelPosition = relativeY * bounds.Width + relativeX;
+                    pickedColor = referencePixels[refPixelPosition];
+                }
+
+                int dstPixelPosition = (y * imageSpan) + x;
+                pixels[dstPixelPosition] = pickedColor;
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationSwapColor(Color oldColor, Color newColor, bool considerAlpha) : IDreamIconOperation {
+    private readonly bool _onlyTransparency = oldColor.A <= 0;
+    private readonly Rgba32 _searchValue = new(oldColor.RByte, oldColor.GByte, oldColor.BByte, oldColor.AByte);
+    private readonly Rgba32 _replaceValue = newColor.A > 0 ? new(newColor.RByte, newColor.GByte, newColor.BByte, newColor.AByte) : default;
+
+    public void OnApply(DreamIcon icon) { }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+                ref var pixelData = ref pixels[dstPixelPosition];
+
+                if(_onlyTransparency) {
+                    if(pixelData.A != 0)
+                        continue;
+                } else if(pixelData.Rgb != _searchValue.Rgb || (considerAlpha && pixelData.A != _searchValue.A))
+                    continue;
+
+                pixelData.R = _replaceValue.R;
+                pixelData.G = _replaceValue.G;
+                pixelData.B = _replaceValue.B;
+                if(considerAlpha || _replaceValue.A == 0) {
+                    pixelData.A = _replaceValue.A;
+                }
+            }
+        }
+    }
+}
+
+public sealed class DreamIconOperationTurn(float angle) : IDreamIconOperation {
+    // TODO: Figure out the rotation algorithm which is going to be a PITA while respecting clean room design
+    // For now this is just gonna rotate in 90 degree intervals
+    private int _degrees;
+
+    public void OnApply(DreamIcon icon) {
+        _degrees = (int)Math.Round((angle % 360) / 90, MidpointRounding.AwayFromZero) * 90;
+        if(_degrees < 0)
+            _degrees += 360;
+    }
+
+    public void ApplyToFrame(Rgba32[] pixels, int imageSpan, int frame, AtomDirection dir, UIBox2i bounds) {
+        // I'm not gonna lie I just looked this up and translated it from JS, far from a math buff
+        int size = bounds.Width;
+        var copy = new Rgba32[size, size];
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                copy[y, x] = pixels[dstPixelPosition];
+            }
+        }
+
+        // We assume bounds is a square
+        for (int y = bounds.Top; y < bounds.Bottom; y++) {
+            for (int x = bounds.Left; x < bounds.Right; x++) {
+                int dstPixelPosition = (y * imageSpan) + x;
+
+                pixels[dstPixelPosition] = _degrees switch {
+                    90 => copy[size - 1 - x, y],
+                    180 => copy[size - 1 - y, size - 1 - x],
+                    270 => copy[x, size - 1 - y],
+                    _ => copy[y, x]
+                };
             }
         }
     }

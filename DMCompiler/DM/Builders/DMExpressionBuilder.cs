@@ -268,7 +268,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
             case DMASTTernary ternary:
                 var a = BuildExpression(ternary.A, inferredPath);
                 var b = BuildExpression(ternary.B, inferredPath);
-                var c = BuildExpression(ternary.C ?? new DMASTConstantNull(ternary.Location), inferredPath);
+                var c = BuildExpression(ternary.C, inferredPath);
 
                 if (b.ValType.TypePath != null && c.ValType.TypePath != null && b.ValType.TypePath != c.ValType.TypePath) {
                     Compiler.Emit(WarningCode.LostTypeInfo, ternary.Location,
@@ -284,8 +284,45 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                     break;
                 }
 
-                result = new NewPath(Compiler, newPath.Location, path,
+                result = new NewPath(Compiler, newPath.Location, path, null,
                     BuildArgumentList(newPath.Location, newPath.Parameters, inferredPath));
+                break;
+            case DMASTNewModifiedType newModifiedType:
+                if (!ObjectTree.TryGetDMObject(newModifiedType.Type.Value.Path, out var owner)) {
+                    return UnknownReference(newModifiedType.Type.Location, $"Type {newModifiedType.Type.Value.Path} does not exist");
+                }
+
+                var typePath = new ConstantTypeReference(newModifiedType.Type.Location, owner);
+
+                if (newModifiedType.Type.VarOverrides is null) {
+                    result = new NewPath(Compiler, newModifiedType.Location, typePath, null,
+                        BuildArgumentList(newModifiedType.Location, newModifiedType.Parameters, inferredPath));
+                    break;
+                }
+
+                var failed = false;
+                var overrides = new Dictionary<string, object?>();
+                foreach (var varOverride in newModifiedType.Type.VarOverrides) {
+                    if (!owner.HasLocalVariable(varOverride.Key)) {
+                        return UnknownIdentifier(newModifiedType.Type.Location, varOverride.Key);
+                    }
+
+                    var jsonExpression = BuildExpression(varOverride.Value, inferredPath);
+                    if (!jsonExpression.TryAsJsonRepresentation(Compiler, out var jsonValue)) {
+                        failed = true;
+                        break;
+                    }
+
+                    overrides[varOverride.Key] = jsonValue;
+                }
+
+                if (failed) {
+                    result = BadExpression(WarningCode.BadExpression, newModifiedType.Type.Location, "Expected a constant expression");
+                    break;
+                }
+
+                result = new NewPath(Compiler, newModifiedType.Location, typePath, overrides,
+                    BuildArgumentList(newModifiedType.Location, newModifiedType.Parameters, inferredPath));
                 break;
             case DMASTNewExpr newExpr:
                 result = new New(Compiler, newExpr.Location,
@@ -305,7 +342,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                     break;
                 }
 
-                result = new NewPath(Compiler, newInferred.Location, inferredType,
+                result = new NewPath(Compiler, newInferred.Location, inferredType, null,
                     BuildArgumentList(newInferred.Location, newInferred.Parameters, inferredPath));
                 break;
             case DMASTPreIncrement preIncrement:
@@ -332,6 +369,9 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                 break;
             case DMASTRgb rgb:
                 result = new Rgb(rgb.Location, BuildArgumentList(rgb.Location, rgb.Parameters, inferredPath));
+                break;
+            case DMASTAnimate animate:
+                result = new Animate(animate.Location, BuildArgumentList(animate.Location, animate.Parameters, inferredPath));
                 break;
             case DMASTLocateCoordinates locateCoordinates:
                 result = new LocateCoordinates(locateCoordinates.Location,
@@ -434,9 +474,6 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
 
                 result = BuildIdentifier(declIdentifier, inferredPath);
                 break;
-            case DMASTVoid:
-                result = BadExpression(WarningCode.BadExpression, expression.Location, "Attempt to use a void expression");
-                break;
             default:
                 throw new ArgumentException($"Invalid expression {expression}", nameof(expression));
         }
@@ -456,6 +493,11 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
             case DMASTConstantString constString: return new String(constant.Location, constString.Value);
             case DMASTConstantResource constResource: return new Resource(Compiler, constant.Location, constResource.Path);
             case DMASTConstantPath constPath: return BuildPath(constant.Location, constPath.Value.Path);
+            case DMASTModifiedType constModifiedPath:
+                Compiler.UnimplementedWarning(constant.Location,
+                    "Using modified types in this way is unimplemented, and will just point to the original type");
+
+                return BuildPath(constant.Location, constModifiedPath.Value.Path);
             case DMASTUpwardPathSearch upwardSearch:
                 BuildExpression(upwardSearch.Path).TryAsConstant(Compiler, out var pathExpr);
                 if (pathExpr is not IConstantPath expr)
@@ -550,20 +592,22 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
 
     private DMExpression BuildIdentifier(DMASTIdentifier identifier, DreamPath? inferredPath = null) {
         var name = identifier.Identifier;
-        if (scopeMode == Normal) {
+        if (scopeMode is Normal or Static) {
             // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract
             var localVar = ctx.Proc?.GetLocalVariable(name);
             if (localVar is not null) {
-                return new Local(identifier.Location, localVar);
+                return new Local(identifier.Location, localVar, scopeMode is Static);
             }
         }
 
-        var field = ctx.Type.GetVariable(name);
+        // A proc's static vars shadow the type's vars
+        var procGlobalId = ctx.Proc?.GetGlobalVariableId(name);
+        var field = procGlobalId == null ? ctx.Type.GetVariable(name) : null;
         if (field != null && (scopeMode == Normal || field.IsConst)) {
             return new Field(identifier.Location, field, field.ValType);
         }
 
-        var globalId = ctx.Proc?.GetGlobalVariableId(name) ?? ctx.Type.GetGlobalVariableId(name);
+        var globalId = procGlobalId ?? ctx.Type.GetGlobalVariableId(name);
 
         if (globalId != null) {
             if (field is not null)
@@ -703,6 +747,10 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
             var path = owner.Path.AddToPath("proc/" + referencedProc.Name);
             return new ConstantProcReference(location, path, referencedProc);
         } else { // A::B
+            var variable = owner.GetVariable(bIdentifier);
+            if (variable != null)
+                return new ScopeReference(ObjectTree, location, expression, bIdentifier, variable);
+
             var globalVarId = owner.GetGlobalVariableId(bIdentifier);
             if (globalVarId != null) {
                 // B is a static var.
@@ -711,11 +759,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                 return new GlobalField(location, globalVar.Type, globalVarId.Value, globalVar.ValType);
             }
 
-            var variable = owner.GetVariable(bIdentifier);
-            if (variable == null)
-                return UnknownIdentifier(location, bIdentifier);
-
-            return new ScopeReference(ObjectTree, location, expression, bIdentifier, variable);
+            return UnknownIdentifier(location, bIdentifier);
         }
     }
 
@@ -1099,11 +1143,16 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
     private DMExpression BuildImplicitAsType(DMASTImplicitAsType asType, DreamPath? inferredPath) {
         var expr = BuildExpression(asType.Value, inferredPath);
 
-        if (inferredPath is null) {
+        // From the DM ref:
+        // 1. If astype() is on the right-hand side of an assignment operation, the left-hand side's var type is the implied type, just like with the new() operator.
+        // 2. Otherwise, the var type of the first argument is the implied type, just as it is in istype().
+        var inferredType = inferredPath ?? expr.Path;
+
+        if (inferredType is null) {
             return BadExpression(WarningCode.BadExpression, asType.Location, "Could not infer a type");
         }
 
-        return new AsTypeInferred(asType.Location, expr, inferredPath.Value);
+        return new AsTypeInferred(asType.Location, expr, inferredType.Value);
     }
 
     private DMExpression BuildImplicitIsType(DMASTImplicitIsType isType, DreamPath? inferredPath) {

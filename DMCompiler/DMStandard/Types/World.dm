@@ -14,7 +14,7 @@
 	var/timeofday
 	var/realtime
 	var/tick_lag = 1
-	var/cpu = 0 as opendream_unimplemented
+	var/cpu = 0
 	var/fps = 10
 	var/tick_usage
 	var/loop_checks = 0 as opendream_unimplemented
@@ -87,7 +87,6 @@
 	proc/Topic(T,Addr,Master,Keys)
 
 	proc/Tick()
-		set opendream_unimplemented = TRUE
 		
 	proc/SetScores()
 		set opendream_unsupported = "OpenDream does not support hub scores"

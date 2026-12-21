@@ -17,6 +17,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web;
 using DMCompiler.DM;
+using JetBrains.Annotations;
 using OpenDreamRuntime.Map;
 using OpenDreamRuntime.Objects.Types;
 using OpenDreamRuntime.Rendering;
@@ -24,8 +25,6 @@ using DreamValueType = OpenDreamRuntime.DreamValue.DreamValueType;
 using DreamValueTypeFlag = OpenDreamRuntime.DreamValue.DreamValueTypeFlag;
 using Robust.Server;
 using Robust.Shared.Asynchronous;
-using OpenDreamShared.Rendering;
-using System.ComponentModel;
 
 namespace OpenDreamRuntime.Procs.Native;
 
@@ -41,7 +40,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Button1", Type = DreamValueTypeFlag.String)]
     [DreamProcParameter("Button2", Type = DreamValueTypeFlag.String)]
     [DreamProcParameter("Button3", Type = DreamValueTypeFlag.String)]
-    public static async Task<DreamValue> NativeProc_alert(AsyncNativeProc.State state) {
+    public static async Task<DreamValue> NativeProc_alert(AsyncNativeProc.AsyncNativeProcState state) {
         string message, title, button1, button2, button3;
 
         DreamValue usrArgument = state.GetArgument(0, "Usr");
@@ -76,330 +75,22 @@ internal static class DreamProcNativeRoot {
         return await connection.Alert(title, message, button1, button2, button3);
     }
 
-    /* vars:
-
-    animate smoothly:
-
-    alpha
-    color
-    glide_size
-    infra_luminosity
-    layer
-    maptext_width, maptext_height, maptext_x, maptext_y
-    luminosity
-    pixel_x, pixel_y, pixel_w, pixel_z
-    transform
-
-    do not animate smoothly:
-
-    dir
-    icon
-    icon_state
-    invisibility
-    maptext
-    suffix
-
-    */
-    [DreamProc("animate")]
-    [DreamProcParameter("Object", Type = DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("time", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("loop", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("easing", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("flags", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("delay", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("pixel_x", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("pixel_y", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("pixel_z", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("pixel_w", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("maptext", Type = DreamValueTypeFlag.String)]
-    [DreamProcParameter("maptext_width", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("maptext_height", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("maptext_x", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("maptext_y", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("dir", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("alpha", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("transform", Type = DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("color", Type = DreamValueTypeFlag.String | DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("luminosity", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("infra_luminosity", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("layer", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("glide_size", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("icon", Type = DreamValueTypeFlag.String | DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("icon_state", Type = DreamValueTypeFlag.String)]
-    [DreamProcParameter("invisibility", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("suffix", Type = DreamValueTypeFlag.String)]
-    //filter args -dups commented out
-    [DreamProcParameter("size", Type = DreamValueTypeFlag.Float)]
-    //[DreamProcParameter("color", Type = DreamValueTypeFlag.String)]
-    [DreamProcParameter("x", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("y", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("offset", Type = DreamValueTypeFlag.Float)]
-    //[DreamProcParameter("flags", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("border", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("render_source", Type = DreamValueTypeFlag.String)]
-    //[DreamProcParameter("icon", Type = DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("space", Type = DreamValueTypeFlag.Float)]
-    //[DreamProcParameter("transform", Type = DreamValueTypeFlag.DreamObject)]
-    [DreamProcParameter("blend_mode", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("density", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("threshold", Type = DreamValueTypeFlag.String)]
-    [DreamProcParameter("factor", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("repeat", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("radius", Type = DreamValueTypeFlag.Float)]
-    [DreamProcParameter("falloff", Type = DreamValueTypeFlag.Float)]
-    //[DreamProcParameter("alpha", Type = DreamValueTypeFlag.Float)]
-    public static DreamValue NativeProc_animate(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        bool chainAnim = false;
-
-        if (!bundle.GetArgument(0, "Object").TryGetValueAsDreamObject<DreamObject>(out var obj)){
-            if(bundle.LastAnimatedObject is null || bundle.LastAnimatedObject.Value.IsNull)
-                throw new Exception($"animate() called without an object and no previous object to animate");
-            else if(!bundle.LastAnimatedObject.Value.TryGetValueAsDreamObject<DreamObject>(out obj))
-                return DreamValue.Null;
-            chainAnim = true;
-        }
-
-        bundle.LastAnimatedObject = new DreamValue(obj);
-        if(obj.IsSubtypeOf(bundle.ObjectTree.Filter)) {//TODO animate filters
-            return DreamValue.Null;
-        }
-
-        // TODO: Is this the correct behavior for invalid time?
-        if (!bundle.GetArgument(1, "time").TryGetValueAsFloat(out float time))
-            return DreamValue.Null;
-
-        bundle.GetArgument(2, "loop").TryGetValueAsInteger(out int loop);
-        bundle.GetArgument(3, "easing").TryGetValueAsInteger(out int easing);
-        if(!Enum.IsDefined(typeof(AnimationEasing), easing & ~((int)AnimationEasing.EaseIn | (int)AnimationEasing.EaseOut)))
-            throw new ArgumentOutOfRangeException("easing", easing, $"Invalid easing value in animate(): {easing}");
-        bundle.GetArgument(4, "flags").TryGetValueAsInteger(out int flagsInt);
-        var flags = (AnimationFlags)flagsInt;
-        if((flags & (AnimationFlags.AnimationParallel | AnimationFlags.AnimationContinue)) != 0)
-            chainAnim = true;
-        if((flags & AnimationFlags.AnimationEndNow) != 0)
-            chainAnim = false;
-        bundle.GetArgument(5, "delay").TryGetValueAsInteger(out int delay);
-
-        var pixelX = bundle.GetArgument(6, "pixel_x");
-        var pixelY = bundle.GetArgument(7, "pixel_y");
-        var pixelZ = bundle.GetArgument(8, "pixel_z");
-        var pixelW = bundle.GetArgument(9, "pixel_w");
-        var maptext = bundle.GetArgument(10, "maptext");
-        var maptextWidth = bundle.GetArgument(11, "maptext_width");
-        var maptextHeight = bundle.GetArgument(12, "maptext_height");
-        var maptextX = bundle.GetArgument(13, "maptext_x");
-        var maptextY = bundle.GetArgument(14, "maptext_y");
-        var dir = bundle.GetArgument(15, "dir");
-        var alpha = bundle.GetArgument(16, "alpha");
-        var transform = bundle.GetArgument(17, "transform");
-        var color = bundle.GetArgument(18, "color");
-        var luminosity = bundle.GetArgument(19, "luminosity");
-        var infraLuminosity = bundle.GetArgument(20, "infra_luminosity");
-        var layer = bundle.GetArgument(21, "layer");
-        var glideSize = bundle.GetArgument(22, "glide_size");
-        var icon = bundle.GetArgument(23, "icon");
-        var iconState = bundle.GetArgument(24, "icon_state");
-        var invisibility = bundle.GetArgument(25, "invisibility");
-        var suffix = bundle.GetArgument(26, "suffix");
-
-        if((flags & AnimationFlags.AnimationRelative) != 0){
-            if(!bundle.AtomManager.TryGetAppearance(obj, out var appearance))
-                return DreamValue.Null; //can't do anything animating an object with no appearance
-            // This works for maptext_x/y/width/height, pixel_x/y/w/z, luminosity, layer, alpha, transform, and color. For transform and color, the current value is multiplied by the new one. Vars not in this list are simply changed as if this flag is not present.
-            if(!pixelX.IsNull)
-                pixelX = new(pixelX.UnsafeGetValueAsFloat() + appearance.PixelOffset.X);
-            if(!pixelY.IsNull)
-                pixelY = new(pixelY.UnsafeGetValueAsFloat() + appearance.PixelOffset.Y);
-            /* TODO these are not yet implemented
-            if(!pixelZ.IsNull)
-                pixelZ = new(pixelZ.UnsafeGetValueAsFloat() + obj.GetVariable("pixel_z").UnsafeGetValueAsFloat()); //TODO change to appearance when pixel_z is implemented
-            */
-            if(!maptextWidth.IsNull)
-                maptextWidth = new(maptextWidth.UnsafeGetValueAsFloat() + appearance.MaptextSize.X);
-            if(!maptextHeight.IsNull)
-                maptextHeight = new(maptextHeight.UnsafeGetValueAsFloat() + appearance.MaptextSize.Y);
-            if(!maptextX.IsNull)
-                maptextX = new(maptextX.UnsafeGetValueAsFloat() + appearance.MaptextOffset.X);
-            if(!maptextY.IsNull)
-                maptextY = new(maptextY.UnsafeGetValueAsFloat() + appearance.MaptextOffset.Y);
-            /*
-            if(!luminosity.IsNull)
-                luminosity = new(luminosity.UnsafeGetValueAsFloat() + obj.GetVariable("luminosity").UnsafeGetValueAsFloat()); //TODO change to appearance when luminosity is implemented
-            */
-            if(!layer.IsNull)
-                layer = new(layer.UnsafeGetValueAsFloat() + appearance.Layer);
-            if(!alpha.IsNull)
-                alpha = new(alpha.UnsafeGetValueAsFloat() + appearance.Alpha);
-            if(!transform.IsNull) {
-                if(transform.TryGetValueAsDreamObject<DreamObjectMatrix>(out var multTransform)){
-                    DreamObjectMatrix objTransformClone = DreamObjectMatrix.MakeMatrix(bundle.ObjectTree, appearance.Transform);
-                    DreamObjectMatrix.MultiplyMatrix(objTransformClone, multTransform);
-                    transform = new(objTransformClone);
-                }
-            }
-
-            if(!color.IsNull) {
-                ColorMatrix cMatrix;
-                if(color.TryGetValueAsString(out var colorStr) && Color.TryParse(colorStr, out var colorObj)){
-                    cMatrix = new ColorMatrix(colorObj);
-                } else if (!color.TryGetValueAsDreamList(out var colorList) || !DreamProcNativeHelpers.TryParseColorMatrix(colorList, out cMatrix)){
-                    cMatrix = ColorMatrix.Identity; //fallback to identity if invalid
-                }
-
-                ColorMatrix objCMatrix;
-                DreamValue objColor = obj.GetVariable("color");
-                if(objColor.TryGetValueAsString(out var objColorStr) && Color.TryParse(objColorStr, out var objColorObj)){
-                    objCMatrix = new ColorMatrix(objColorObj);
-                } else if (!objColor.TryGetValueAsDreamList(out var objColorList) || !DreamProcNativeHelpers.TryParseColorMatrix(objColorList, out objCMatrix)){
-                    objCMatrix = ColorMatrix.Identity; //fallback to identity if invalid
-                }
-
-                ColorMatrix.Multiply(ref objCMatrix, ref cMatrix, out var resultMatrix);
-                color = new DreamValue(new DreamList(bundle.ObjectTree.List.ObjectDefinition, resultMatrix.GetValues().Select(x => new DreamValue(x)).ToList(), null));
-            }
-        }
-
-        var resourceManager = bundle.ResourceManager;
-        bundle.AtomManager.AnimateAppearance(obj, TimeSpan.FromMilliseconds(time * 100), (AnimationEasing)easing, loop, flags, delay, chainAnim,
-        appearance => {
-            if (!pixelX.IsNull) {
-                obj.SetVariableValue("pixel_x", pixelX);
-                pixelX.TryGetValueAsInteger(out appearance.PixelOffset.X);
-            }
-
-            if (!pixelY.IsNull) {
-                obj.SetVariableValue("pixel_y", pixelY);
-                pixelY.TryGetValueAsInteger(out appearance.PixelOffset.Y);
-            }
-
-            /* TODO world.map_format
-            if (!pixelZ.IsNull) {
-                obj.SetVariableValue("pixel_z", pixelZ);
-                pixelZ.TryGetValueAsInteger(out appearance.PixelOffset.Z);
-            }
-            */
-
-            if (!maptextX.IsNull) {
-                obj.SetVariableValue("maptext_x", maptextX);
-                maptextX.TryGetValueAsInteger(out appearance.MaptextOffset.X);
-            }
-
-            if (!maptextY.IsNull) {
-                obj.SetVariableValue("maptext_y", maptextY);
-                maptextY.TryGetValueAsInteger(out appearance.MaptextOffset.Y);
-            }
-
-            if (!maptextWidth.IsNull) {
-                obj.SetVariableValue("maptext_width", maptextWidth);
-                maptextX.TryGetValueAsInteger(out appearance.MaptextSize.X);
-            }
-
-            if (!maptextHeight.IsNull) {
-                obj.SetVariableValue("maptext_y", maptextHeight);
-                maptextY.TryGetValueAsInteger(out appearance.MaptextSize.Y);
-            }
-
-            if(!maptext.IsNull){
-                obj.SetVariableValue("maptext", maptext);
-                maptext.TryGetValueAsString(out appearance.Maptext);
-            }
-
-            if (!dir.IsNull) {
-                obj.SetVariableValue("dir", dir);
-                if(dir.TryGetValueAsInteger(out int dirValue))
-                    appearance.Direction = (AtomDirection)dirValue;
-            }
-
-            if (!alpha.IsNull) {
-                obj.SetVariableValue("alpha", alpha);
-                if(alpha.TryGetValueAsInteger(out var alphaInt))
-                    appearance.Alpha = (byte) Math.Clamp(alphaInt,0,255);
-            }
-
-            if (!transform.IsNull) {
-                obj.SetVariableValue("transform", transform);
-                if(transform.TryGetValueAsDreamObject<DreamObjectMatrix>(out var transformObj))
-                    appearance.Transform = DreamObjectMatrix.MatrixToTransformFloatArray(transformObj);
-            }
-
-            if (!color.IsNull) {
-                obj.SetVariableValue("color", color);
-                if(color.TryGetValueAsString(out var colorStr))
-                    Color.TryParse(colorStr, out appearance.Color);
-                else if (color.TryGetValueAsDreamList(out var colorList)) {
-                    if(DreamProcNativeHelpers.TryParseColorMatrix(colorList, out var colorMatrix))
-                        appearance.ColorMatrix = colorMatrix;
-                }
-            }
-
-            /* TODO luminosity
-            if (!luminosity.IsNull) {
-                obj.SetVariableValue("luminosity", luminosity);
-                luminosity.TryGetValueAsInteger(out appearance.Luminosity);
-            }
-            */
-
-            /* TODO infra_luminosity
-            if (!infraLuminosity.IsNull) {
-                obj.SetVariableValue("infra_luminosity", infraLuminosity);
-                infraLuminosity.TryGetValueAsInteger(out appearance.InfraLuminosity);
-            }
-            */
-
-            if (!layer.IsNull) {
-                obj.SetVariableValue("layer", layer);
-                layer.TryGetValueAsFloat(out appearance.Layer);
-            }
-
-            if (!glideSize.IsNull) {
-                obj.SetVariableValue("glide_size", glideSize);
-                glideSize.TryGetValueAsFloat(out appearance.GlideSize);
-            }
-
-            if (!icon.IsNull) {
-                obj.SetVariableValue("icon", icon);
-                if(resourceManager.TryLoadIcon(icon, out var iconResource))
-                    appearance.Icon = iconResource.Id;
-            }
-
-            if (!iconState.IsNull) {
-                obj.SetVariableValue("icon_state", iconState);
-                iconState.TryGetValueAsString(out appearance.IconState);
-            }
-
-            if (!invisibility.IsNull) {
-                obj.SetVariableValue("invisibility", invisibility);
-                invisibility.TryGetValueAsInteger(out var invisibilityValue);
-                appearance.Invisibility = (sbyte)Math.Clamp(invisibilityValue, -127, 127);
-            }
-
-            /* TODO suffix
-            if (!suffix.IsNull) {
-                obj.SetVariableValue("suffix", suffix);
-                suffix.TryGetValueAsString(out appearance.Suffix);
-            }
-            */
-        });
-
-        return DreamValue.Null;
-    }
-
     [DreamProc("ascii2text")]
     [DreamProcParameter("N", Type = DreamValueTypeFlag.Float)]
     public static DreamValue NativeProc_ascii2text(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamValue ascii = bundle.GetArgument(0, "N");
         if (!ascii.TryGetValueAsInteger(out int asciiValue))
-            throw new Exception($"{ascii} is not a number");
+            throw new DMException($"{ascii} is not a number");
 
         return new DreamValue(char.ConvertFromUtf32(asciiValue));
     }
 
-    public static DreamList Block(DreamObjectTree objectTree, IDreamMapManager mapManager,
+    public static DantomList Block(DreamObjectTree objectTree, IDreamMapManager mapManager,
         DreamObjectTurf corner1, DreamObjectTurf corner2) {
         return Block(objectTree, mapManager, corner1.X, corner1.Y, corner1.Z, corner2.X, corner2.Y, corner2.Z);
     }
 
-    public static DreamList Block(DreamObjectTree objectTree, IDreamMapManager mapManager,
+    public static DantomList Block(DreamObjectTree objectTree, IDreamMapManager mapManager,
         int x1, int y1, int z1, int x2, int y2, int z2) {
         int startX = Math.Min(x1, x2);
         int startY = Math.Min(y1, y2);
@@ -408,14 +99,14 @@ internal static class DreamProcNativeRoot {
         int endY = Math.Max(y1, y2);
         int endZ = Math.Max(z1, z2);
 
-        DreamList turfs = objectTree.CreateList((endX - startX + 1) * (endY - startY + 1) * (endZ - startZ + 1));
+        DantomList turfs = objectTree.CreateList((endX - startX + 1) * (endY - startY + 1) * (endZ - startZ + 1));
 
         // Collected in z-y-x order
         for (int z = startZ; z <= endZ; z++) {
             for (int y = startY; y <= endY; y++) {
                 for (int x = startX; x <= endX; x++) {
                     if (mapManager.TryGetTurfAt((x, y), z, out var turf)) {
-                        turfs.AddValue(new DreamValue(turf));
+                        turfs.Add(new DreamValue(turf));
                     }
                 }
             }
@@ -549,12 +240,12 @@ internal static class DreamProcNativeRoot {
         }
 
         if (value.TryGetValueAsDreamList(out var list)) {
-            DreamList tmp = bundle.ObjectTree.CreateList();
-            foreach (DreamValue val in list.EnumerateValues()) {
+            DantomList tmp = bundle.ObjectTree.CreateList();
+            foreach (DreamValue val in list.Enumerate()) {
                 if (!val.TryGetValueAsFloat(out float floatVal))
                     continue;
 
-                tmp.AddValue(new DreamValue(Math.Clamp(floatVal, lVal, hVal)));
+                tmp.Add(new DreamValue(Math.Clamp(floatVal, lVal, hVal)));
             }
 
             return new DreamValue(tmp);
@@ -568,17 +259,17 @@ internal static class DreamProcNativeRoot {
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ClampLowerBoundNotANumber() {
-        throw new Exception("Lower bound is not a number");
+        throw new DMException("Lower bound is not a number");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ClampUpperBoundNotANumber() {
-        throw new Exception("Upper bound is not a number");
+        throw new DMException("Upper bound is not a number");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ClampUnexpectedType() {
-        throw new Exception("Clamp expects a number or list");
+        throw new DMException("Clamp expects a number or list");
     }
 
     [DreamProc("cmptext")]
@@ -693,12 +384,12 @@ internal static class DreamProcNativeRoot {
         }
 
         if (srcFile?.ResourceData == null) {
-            throw new Exception($"Bad src file {arg1}");
+            throw new DMException($"Bad src file {arg1}");
         }
 
         var arg2 = bundle.GetArgument(1, "Dst");
         if (!arg2.TryGetValueAsString(out var dst)) {
-            throw new Exception($"Bad dst file {arg2}");
+            throw new DMException($"Bad dst file {arg2}");
         }
 
         return new DreamValue(bundle.ResourceManager.CopyFile(srcFile, dst) ? 1 : 0);
@@ -734,7 +425,7 @@ internal static class DreamProcNativeRoot {
         if (file.TryGetValueAsDreamResource(out var resource)) {
             filePath = resource.ResourcePath;
         } else if(!file.TryGetValueAsString(out filePath)) {
-            throw new Exception($"{file} is not a valid file");
+            throw new DMException($"{file} is not a valid file");
         }
 
         bool successful = filePath.EndsWith("/") ? bundle.ResourceManager.DeleteDirectory(filePath) : bundle.ResourceManager.DeleteFile(filePath);
@@ -751,6 +442,10 @@ internal static class DreamProcNativeRoot {
             filePath = rsc.ResourcePath;
         } else if (!file.TryGetValueAsString(out filePath)) {
             return DreamValue.Null;
+        }
+
+        if (bundle.ResourceManager.DoesDirectoryExist(filePath)) { // fexists also tests whether a directory exists
+            return DreamValue.True;
         }
 
         return new DreamValue(bundle.ResourceManager.DoesFileExist(filePath) ? 1 : 0);
@@ -771,7 +466,7 @@ internal static class DreamProcNativeRoot {
             return path;
         }
 
-        throw new Exception("Invalid path argument");
+        throw new DMException("Invalid path argument");
     }
 
     [DreamProc("file2text")]
@@ -866,7 +561,7 @@ internal static class DreamProcNativeRoot {
         if (start > text.Length || start == 0) return new DreamValue(0);
 
         if (start < 0) {
-            start = text.Length + start + 1; //1-indexed
+            start = Math.Max(text.Length + start + 1, 1); //1-indexed
         }
 
         if (end < 0) {
@@ -883,6 +578,16 @@ internal static class DreamProcNativeRoot {
 
         int needleIndex = text.IndexOf(needle, start - 1, end - start, StringComparison.OrdinalIgnoreCase);
         return new DreamValue(needleIndex + 1); //1-indexed
+    }
+
+    [DreamProc("findtext_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    public static DreamValue NativeProc_findtext_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_findtext(bundle, src, usr);
     }
 
     [DreamProc("findtextEx")]
@@ -912,7 +617,15 @@ internal static class DreamProcNativeRoot {
         int start = bundle.GetArgument(2, "Start").MustGetValueAsInteger(); //1-indexed
         int end = bundle.GetArgument(3, "End").MustGetValueAsInteger(); //1-indexed
 
-        if (start <= 0 || start > text.Length || end < 0) return new DreamValue(0);
+        if (start > text.Length || start == 0) return new DreamValue(0);
+
+        if (start < 0) {
+            start = Math.Max(text.Length + start + 1, 1); //1-indexed
+        }
+
+        if (end < 0) {
+            end = text.Length + end + 1; //1-indexed
+        }
 
         if (end == 0 || end > text.Length + 1) {
             end = text.Length + 1;
@@ -923,11 +636,17 @@ internal static class DreamProcNativeRoot {
         }
 
         int needleIndex = text.IndexOf(needle, start - 1, end - start, StringComparison.InvariantCulture);
-        if (needleIndex != -1) {
-            return new DreamValue(needleIndex + 1); //1-indexed
-        } else {
-            return new DreamValue(0);
-        }
+        return new DreamValue(needleIndex + 1); //1-indexed
+    }
+
+    [DreamProc("findtextEx_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    public static DreamValue NativeProc_findtextEx_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_findtextEx(bundle, src, usr);
     }
 
     [DreamProc("findlasttext")]
@@ -968,6 +687,15 @@ internal static class DreamProcNativeRoot {
         return new DreamValue(needleIndex + 1); //1-indexed, or 0 if not found (LastIndexOf returns -1 if not found)
     }
 
+    [DreamProc("findlasttext_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    public static DreamValue NativeProc_findlasttext_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        return NativeProc_findlasttext(bundle, src, usr);
+    }
+
     [DreamProc("findlasttextEx")]
     [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
     [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
@@ -1005,6 +733,16 @@ internal static class DreamProcNativeRoot {
         actualcount = Math.Max(Math.Min(actualstart+1, actualcount),0);
         int needleIndex = text.LastIndexOf(needle, actualstart, actualcount, StringComparison.InvariantCulture);
         return new DreamValue(needleIndex + 1); //1-indexed, or 0 if not found (LastIndexOf returns -1 if not found)
+    }
+
+    [DreamProc("findlasttextEx_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    public static DreamValue NativeProc_findlasttextEx_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_findlasttextEx(bundle, src, usr);
     }
 
     [DreamProc("flick")]
@@ -1048,7 +786,8 @@ internal static class DreamProcNativeRoot {
 
         try {
             var listing = bundle.ResourceManager.EnumerateListing(path);
-            DreamList list = bundle.ObjectTree.CreateList(listing);
+            var list = bundle.ObjectTree.CreateList(listing);
+
             return new DreamValue(list);
         } catch (DirectoryNotFoundException) {
             return new DreamValue(bundle.ObjectTree.CreateList()); // empty list
@@ -1091,7 +830,7 @@ internal static class DreamProcNativeRoot {
             return new DreamValue((fi.LastWriteTime - new DateTime(2000, 1, 1)).TotalMilliseconds / 100);
         }
 
-        throw new Exception("Invalid path argument");
+        throw new DMException("Invalid path argument");
     }
 
     [DreamProc("get_step_to")]
@@ -1110,7 +849,9 @@ internal static class DreamProcNativeRoot {
 
         var loc = bundle.AtomManager.GetAtomPosition(refAtom);
         var dest = bundle.AtomManager.GetAtomPosition(trgAtom);
-        var steps = bundle.MapManager.CalculateSteps(loc, dest, minArg);
+        var worldView = bundle.DreamManager.WorldInstance.DefaultView;
+        var maxSteps = Math.Max(worldView.Width, worldView.Height) - 1;
+        var steps = bundle.MapManager.CalculateSteps(loc, dest, minArg, maxSteps);
 
         // We perform a whole path-find then return only the first step
         // Truly, DM's most optimized proc
@@ -1141,15 +882,25 @@ internal static class DreamProcNativeRoot {
 
         var loc = bundle.AtomManager.GetAtomPosition(refAtom);
         var dest = bundle.AtomManager.GetAtomPosition(trgAtom);
-        var steps = bundle.MapManager.CalculateSteps(loc, dest, minArg);
+        var worldView = bundle.DreamManager.WorldInstance.DefaultView;
+        var maxSteps = Math.Max(worldView.Width, worldView.Height) - 1;
+
+        // TODO: The DM ref says null is returned if this needs more than world.view*2 steps, so that's what we do.
+        //       However, that's pretty far off what actually happens. It seems to still try to move you towards the goal in some way.
+        var steps = bundle.MapManager.CalculateSteps(loc, dest, minArg, maxSteps);
         var result = bundle.ObjectTree.CreateList();
 
         foreach (var step in steps) {
-            result.AddValue(new((int)step));
+            result.Add(new((int)step));
         }
 
         // Null if there are no steps
-        return new(result.GetLength() > 0 ? result : null);
+        if (result.GetLength() == 0) {
+            result.DecRef();
+            return DreamValue.Null;
+        } else {
+            return new(result);
+        }
     }
 
     [DreamProc("generator")]
@@ -1159,6 +910,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("rand", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_generator(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamObject generator = bundle.ObjectTree.CreateObject(bundle.ObjectTree.Generator);
+
         generator.InitSpawn(new DreamProcArguments(bundle.Arguments));
         return new DreamValue(generator);
     }
@@ -1203,10 +955,8 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Icon", Type = DreamValueTypeFlag.DreamResource)]
     [DreamProcParameter("mode", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_icon_states(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        var mode = bundle.GetArgument(1, "mode").MustGetValueAsInteger();
-        if (mode != 0) {
-            throw new NotImplementedException("Only mode 0 is implemented");
-        }
+        // TODO: implement mode=0 and mode=2 when TILED_ICON_MAP is implemented
+        // var mode = bundle.GetArgument(1, "mode").MustGetValueAsInteger();
 
         var arg = bundle.GetArgument(0, "Icon");
 
@@ -1218,7 +968,7 @@ internal static class DreamProcNativeRoot {
         } else if (arg.IsNull) {
             return DreamValue.Null;
         } else {
-            throw new Exception($"Bad icon {arg}");
+            throw new DMException($"Bad icon {arg}");
         }
     }
 
@@ -1232,6 +982,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("pixel_y", Type = DreamValueTypeFlag.Float)]
     public static DreamValue NativeProc_image(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamObject imageObject = bundle.ObjectTree.CreateObject(bundle.ObjectTree.Image);
+
         imageObject.InitSpawn(new DreamProcArguments(bundle.Arguments)); // TODO: Don't create another thread
         return new DreamValue(imageObject);
     }
@@ -1290,7 +1041,7 @@ internal static class DreamProcNativeRoot {
     [DreamProc("islist")]
     [DreamProcParameter("Object")]
     public static DreamValue NativeProc_islist(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        bool isList = bundle.GetArgument(0, "Object").IsDreamObject<DreamList>();
+        bool isList = bundle.GetArgument(0, "Object").IsDreamObject<DantomList>();
         return new DreamValue(isList ? 1 : 0);
     }
 
@@ -1403,15 +1154,16 @@ internal static class DreamProcNativeRoot {
         return DreamValue.True;
     }
 
+    [MustDisposeResource]
     private static DreamValue CreateValueFromJsonElement(DreamObjectTree objectTree, JsonElement jsonElement) {
         switch (jsonElement.ValueKind) {
             case JsonValueKind.Array: {
-                DreamList list = objectTree.CreateList(jsonElement.GetArrayLength());
+                DantomList list = objectTree.CreateList(jsonElement.GetArrayLength());
 
                 foreach (JsonElement childElement in jsonElement.EnumerateArray()) {
-                    DreamValue value = CreateValueFromJsonElement(objectTree, childElement);
+                    using var value = CreateValueFromJsonElement(objectTree, childElement);
 
-                    list.AddValue(value);
+                    list.Add(value);
                 }
 
                 return new DreamValue(list);
@@ -1421,7 +1173,7 @@ internal static class DreamProcNativeRoot {
                 // object in a plaintext notation of unconstrained size, causes lot of
                 // heap allocation, so avoid that.
                 var enumerator = jsonElement.EnumerateObject();
-                DreamList list = objectTree.CreateList();
+                DantomList list = objectTree.CreateList();
 
                 // The object contained nothing.
                 if(!enumerator.MoveNext())
@@ -1443,21 +1195,21 @@ internal static class DreamProcNativeRoot {
 
                 // It was not a single-property? Or the property was not special?
                 // FANTASTIC. STOP PRETENDING BEING A PARSER AND INSERT THEM IN A LIST
-                DreamValue v1 = CreateValueFromJsonElement(objectTree, first.Value);
-                list.SetValue(new DreamValue(first.Name), v1);
+                using var v1 = CreateValueFromJsonElement(objectTree, first.Value);
+                list.Set(new DreamValue(first.Name), v1);
 
                 if(!hasSecond)
                     return new DreamValue(list);
 
                 var second = enumerator.Current;
-                DreamValue v2 = CreateValueFromJsonElement(objectTree, second.Value);
-                list.SetValue(new DreamValue(second.Name), v2);
+                using var v2 = CreateValueFromJsonElement(objectTree, second.Value);
+                list.Set(new DreamValue(second.Name), v2);
 
                 // Enumerate the damn rest of the godawful fucking shitty JSON
                 foreach (JsonProperty childProperty in jsonElement.EnumerateObject()) {
-                    DreamValue value = CreateValueFromJsonElement(objectTree, childProperty.Value);
+                    using var value = CreateValueFromJsonElement(objectTree, childProperty.Value);
 
-                    list.SetValue(new DreamValue(childProperty.Name), value);
+                    list.Set(new DreamValue(childProperty.Name), value);
                 }
 
                 return new DreamValue(list);
@@ -1466,7 +1218,7 @@ internal static class DreamProcNativeRoot {
                 return new DreamValue(jsonElement.GetString() ?? ""); // it shouldn't be null but it was throwing a warning
             case JsonValueKind.Number:
                 if (!jsonElement.TryGetSingle(out float floatValue)) {
-                    throw new Exception("Invalid number " + jsonElement);
+                    throw new DMException("Invalid number " + jsonElement);
                 }
 
                 return new DreamValue(floatValue);
@@ -1477,7 +1229,7 @@ internal static class DreamProcNativeRoot {
             case JsonValueKind.Null:
                 return DreamValue.Null;
             default:
-                throw new Exception("Invalid ValueKind " + jsonElement.ValueKind);
+                throw new DMException("Invalid ValueKind " + jsonElement.ValueKind);
         }
     }
 
@@ -1504,22 +1256,23 @@ internal static class DreamProcNativeRoot {
                 writer.WriteEndObject();
             }
         } else if (value.TryGetValueAsString(out var text))
-            writer.WriteStringValue(text);
+            writer.WriteStringValue(StringFormatDecoder.RemoveFormatting(text));
         else if (value.TryGetValueAsType(out var type))
             writer.WriteStringValue(type.Path);
         else if (value.TryGetValueAsProc(out var proc))
             writer.WriteStringValue(proc.ToString());
-        else if (value.TryGetValueAsIDreamList(out var list)) {
+        else if (value.TryGetValueAsDreamList(out var list)) {
             if (list.IsAssociative) {
                 writer.WriteStartObject();
 
-                foreach (DreamValue listValue in list.EnumerateValues()) {
+                foreach (DreamValue listValue in list.Enumerate()) {
                     var key = listValue.Stringify();
 
-                    if (list.ContainsKey(listValue)) {
-                        var subValue = list.GetValue(listValue);
-                        if(subValue.TryGetValueAsDreamList(out var subList) && subList is DreamListVars) //BYOND parity, do not print vars["vars"] - note that this is *not* a generic infinite loop protection on purpose
+                    if (list.ElementHasAssociation(listValue)) {
+                        using var subValue = list.GetElement(listValue);
+                        if (subValue.TryGetValueAsDreamList(out var subList) && subList is DreamListVars) //BYOND parity, do not print vars["vars"] - note that this is *not* a generic infinite loop protection on purpose
                             continue;
+
                         writer.WritePropertyName(key);
                         JsonEncode(writer, subValue);
                     } else {
@@ -1531,7 +1284,7 @@ internal static class DreamProcNativeRoot {
             } else {
                 writer.WriteStartArray();
 
-                foreach (DreamValue listValue in list.EnumerateValues()) {
+                foreach (DreamValue listValue in list.Enumerate()) {
                     JsonEncode(writer, listValue);
                 }
 
@@ -1555,10 +1308,7 @@ internal static class DreamProcNativeRoot {
                     break;
                 }
                 case DreamObjectVector vector: { // Special behaviour for /vector values
-                    if (vector.Is3D)
-                        writer.WriteStringValue($"vector({vector.X},{vector.Y},{vector.Z})");
-                    else
-                        writer.WriteStringValue($"vector({vector.X},{vector.Y})");
+                    writer.WriteStringValue(vector.ToString());
                     break;
                 }
                 default:
@@ -1568,15 +1318,16 @@ internal static class DreamProcNativeRoot {
         } else if (value.TryGetValueAsDreamResource(out var dreamResource)) {
             writer.WriteStringValue(dreamResource.ResourcePath);
         } else {
-            throw new Exception($"Cannot json_encode {value}");
+            throw new DMException($"Cannot json_encode {value}");
         }
     }
 
     [DreamProc("json_decode")]
     [DreamProcParameter("JSON", Type = DreamValueTypeFlag.String)]
+    [MustDisposeResource]
     public static DreamValue NativeProc_json_decode(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         if (!bundle.GetArgument(0, "JSON").TryGetValueAsString(out var jsonString)) {
-            throw new Exception("Unknown value");
+            throw new DMException("Unknown value");
         }
 
         JsonElement jsonRoot = JsonSerializer.Deserialize<JsonElement>(jsonString);
@@ -1608,13 +1359,15 @@ internal static class DreamProcNativeRoot {
     public static DreamValue _length(DreamValue value, bool countBytes) {
         if (value.TryGetValueAsString(out var str)) {
             return new DreamValue(countBytes ? str.Length : str.EnumerateRunes().Count());
-        } else if (value.TryGetValueAsIDreamList(out var list)) {
+        } else if (value.TryGetValueAsDreamList(out var list)) {
             return new DreamValue(list.GetLength());
-        } else if (value.Type is DreamValueType.Float or DreamValueType.DreamObject or DreamValueType.DreamType) {
+        } else if (value.TryGetValueAsDreamResource(out var resource)) {
+            return new DreamValue(resource.ResourceData?.Length ?? 0);
+        } else if (value.Type is DreamValueType.Float or DreamValueType.DreamObject or DreamValueType.DreamType or DreamValueType.DreamProc) {
             return new DreamValue(0);
         }
 
-        throw new Exception($"Cannot check length of {value}");
+        throw new DMException($"Cannot check length of {value}");
     }
 
     [DreamProc("length_char")]
@@ -1634,21 +1387,25 @@ internal static class DreamProcNativeRoot {
         DreamValue valFactor = bundle.GetArgument(2, "factor");
 
         if (!valFactor.TryGetValueAsFloatCoerceNull(out var factor))
-            throw new Exception($"lerp factor {valFactor} is not a num");
+            throw new DMException($"lerp factor {valFactor} is not a num");
 
-        // TODO: Support non-num arguments like vectors
         if (valA.TryGetValueAsFloatCoerceNull(out var floatA) && valB.TryGetValueAsFloatCoerceNull(out var floatB)) {
             return new DreamValue(floatA + (floatB - floatA) * factor);
         }
 
+        if (valA.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorA) &&
+            valB.TryGetValueAsDreamObject<DreamObjectVector>(out var vectorB)) {
+            return new DreamValue(vectorA.Lerp(vectorB, factor));
+        }
+
         // TODO: Change this to a type mismatch runtime once the other valid arg types are supported
-        throw new NotImplementedException($"lerp() currently only supports nums and null; got {valA} and {valB}");
+        throw new NotImplementedException($"lerp() currently only supports numbers, null, and vectors; got {valA} and {valB}");
     }
 
     [DreamProc("list2params")]
     [DreamProcParameter("List")]
     public static DreamValue NativeProc_list2params(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (!bundle.GetArgument(0, "List").TryGetValueAsIDreamList(out var list))
+        if (!bundle.GetArgument(0, "List").TryGetValueAsDreamList(out var list))
             return new DreamValue(string.Empty);
 
         return new DreamValue(List2Params(list));
@@ -1684,6 +1441,11 @@ internal static class DreamProcNativeRoot {
                 return new DreamValue(matrix);
             case 1: // Clone the matrix.
                 var firstArg = bundle.GetArgument(0, "a");
+                if (firstArg == DreamValue.Null) { // Identity matrix again
+                    matrix = bundle.ObjectTree.CreateObject<DreamObjectMatrix>(bundle.ObjectTree.Matrix);
+                    matrix.InitSpawn(new DreamProcArguments());
+                    return new DreamValue(matrix);
+                }
                 if (!firstArg.TryGetValueAsDreamObject<DreamObjectMatrix>(out var argObject)) // Expecting a matrix here
                     throw new ArgumentException($"/matrix() called with invalid argument '{firstArg}'");
                 matrix = DreamObjectMatrix.MatrixClone(bundle.ObjectTree, argObject);
@@ -1736,12 +1498,14 @@ internal static class DreamProcNativeRoot {
             case MatrixOpcode.Invert:
                 if (!firstArgument.TryGetValueAsDreamObject<DreamObjectMatrix>(out var matrixInput)) // Expecting a matrix here
                     throw new ArgumentException($"/matrix() called with invalid argument '{firstArgument}'");
+
                 //Choose whether we are inverting the original matrix or a clone of it
                 var invertableMatrix = doModify ? matrixInput : DreamObjectMatrix.MatrixClone(bundle.ObjectTree, matrixInput);
-                if (!DreamObjectMatrix.TryInvert(invertableMatrix))
-                    throw new ArgumentException("/matrix provided for MATRIX_INVERT cannot be inverted");
+                if (DreamObjectMatrix.TryInvert(invertableMatrix))
+                    return new DreamValue(invertableMatrix);
 
-                return new DreamValue(invertableMatrix);
+                invertableMatrix.DecRef();
+                throw new ArgumentException("/matrix provided for MATRIX_INVERT cannot be inverted");
             case MatrixOpcode.Rotate:
                 var angleArgument = firstArgument;
                 if (firstArgument.TryGetValueAsDreamObject<DreamObjectMatrix>(out var matrixToRotate))
@@ -1775,13 +1539,24 @@ internal static class DreamProcNativeRoot {
                 float horizontalScale;
                 float verticalScale;
                 if (firstArgument.TryGetValueAsDreamObject<DreamObjectMatrix>(out var matrixArgument)) { // scaling a matrix
-                    var scaledMatrix = doModify ? matrixArgument : DreamObjectMatrix.MatrixClone(bundle.ObjectTree, matrixArgument);
+                    var scaledMatrix = doModify
+                        ? matrixArgument
+                        : DreamObjectMatrix.MatrixClone(bundle.ObjectTree, matrixArgument);
 
-                    if (!secondArgument.TryGetValueAsFloat(out horizontalScale))
+                    if (!secondArgument.TryGetValueAsFloat(out horizontalScale)) {
+                        if (!doModify)
+                            scaledMatrix.DecRef();
+
                         throw new ArgumentException($"/matrix() called with invalid scaling factor '{secondArgument}'");
+                    }
+
                     if (bundle.Arguments.Length == 4) {
-                        if (!bundle.GetArgument(2, "c").TryGetValueAsFloat(out verticalScale))
+                        if (!bundle.GetArgument(2, "c").TryGetValueAsFloat(out verticalScale)) {
+                            if (!doModify)
+                                scaledMatrix.DecRef();
+
                             throw new ArgumentException($"/matrix() called with invalid scaling factor '{bundle.GetArgument(2, "c")}'");
+                        }
                     } else {
                         verticalScale = horizontalScale;
                     }
@@ -1817,18 +1592,15 @@ internal static class DreamProcNativeRoot {
                         translateMatrix = DreamObjectMatrix.MatrixClone(bundle.ObjectTree, targetMatrix);
 
                     bundle.GetArgument(1,"b").TryGetValueAsFloat(out float horizontalOffset);
-                    translateMatrix.GetVariable("c").TryGetValueAsFloat(out float oldXOffset);
-                    translateMatrix.SetVariableValue("c", new(horizontalOffset + oldXOffset));
+                    translateMatrix.C += horizontalOffset;
 
                     bundle.GetArgument(2, "c").TryGetValueAsFloat(out float verticalOffset);
-                    translateMatrix.GetVariable("f").TryGetValueAsFloat(out float oldYOffset);
-                    translateMatrix.SetVariableValue("f", new(verticalOffset + oldYOffset));
+                    translateMatrix.F += verticalOffset;
                     return new DreamValue(translateMatrix);
                 }
 
-                float horizontalShift;
                 float verticalShift;
-                if (!firstArgument.TryGetValueAsFloat(out horizontalShift))
+                if (!firstArgument.TryGetValueAsFloat(out var horizontalShift))
                     throw new ArgumentException($"/matrix() called with invalid translation factor '{firstArgument}'");
                 if (bundle.Arguments.Length == 3) {
                     var secondArg = bundle.GetArgument(1, "b");
@@ -1860,7 +1632,7 @@ internal static class DreamProcNativeRoot {
             else if (max.TryGetValueAsString(out var rString) && string.Compare(lString, rString, StringComparison.Ordinal) > 0)
                 max = value;
         } else {
-            throw new Exception($"Cannot compare {max} and {value}");
+            throw new DMException($"Cannot compare {max} and {value}");
         }
 
         return max;
@@ -1876,7 +1648,7 @@ internal static class DreamProcNativeRoot {
             if (!arg.TryGetValueAsDreamList(out var list))
                 return arg;
 
-            var values = list.GetValues();
+            var values = list.CopyKeys();
             if (values.Count == 0)
                 return DreamValue.Null;
 
@@ -1900,7 +1672,7 @@ internal static class DreamProcNativeRoot {
     [DreamProc("md5")]
     [DreamProcParameter("T", Type = DreamValueTypeFlag.String | DreamValueTypeFlag.DreamResource)]
     public static DreamValue NativeProc_md5(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if(bundle.Arguments.Length > 1) throw new Exception("md5() only takes one argument");
+        if(bundle.Arguments.Length > 1) throw new DMException("md5() only takes one argument");
         DreamValue arg = bundle.GetArgument(0, "T");
 
         byte[] bytes;
@@ -1941,7 +1713,7 @@ internal static class DreamProcNativeRoot {
             else if (min.TryGetValueAsString(out var rString) && string.Compare(lString, rString, StringComparison.Ordinal) <= 0)
                 min = value;
         } else {
-            throw new Exception($"Cannot compare {min} and {value}");
+            throw new DMException($"Cannot compare {min} and {value}");
         }
 
         return min;
@@ -1957,7 +1729,7 @@ internal static class DreamProcNativeRoot {
             if (!arg.TryGetValueAsDreamList(out var list))
                 return arg;
 
-            var values = list.GetValues();
+            var values = list.CopyKeys();
             if (values.Count == 0)
                 return DreamValue.Null;
 
@@ -2002,6 +1774,15 @@ internal static class DreamProcNativeRoot {
         return new DreamValue(index);
     }
 
+    [DreamProc("nonspantext_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needles", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    public static DreamValue NativeProc_nonspantext_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_nonspantext(bundle, src, usr);
+    }
+
     [DreamProc("num2text")]
     [DreamProcParameter("N")]
     [DreamProcParameter("A", Type = DreamValueTypeFlag.Float)]
@@ -2026,7 +1807,8 @@ internal static class DreamProcNativeRoot {
         }
 
         if(bundle.Arguments.Length == 3) {
-            var digits = Math.Max(bundle.GetArgument(1, "A").MustGetValueAsInteger(), 1);
+            bundle.GetArgument(1, "A").TryGetValueAsInteger(out var digits);
+            digits = Math.Max(digits, 1);
             var radix = bundle.GetArgument(2, "B").MustGetValueAsInteger();
             var intNum = (int)floatNum;
 
@@ -2051,22 +1833,15 @@ internal static class DreamProcNativeRoot {
         (DreamObjectAtom? center, ViewRange range) = DreamProcNativeHelpers.ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
         if (center is null)
             return new DreamValue(bundle.ObjectTree.CreateList());
-        DreamList rangeList = bundle.ObjectTree.CreateList(range.Height * range.Width);
-        foreach (var turf in DreamProcNativeHelpers.MakeViewSpiral(center, range)) {
-            rangeList.AddValue(new DreamValue(turf));
-            foreach (DreamValue content in turf.Contents.EnumerateValues()) {
-                rangeList.AddValue(content);
-            }
-        }
 
-        return new DreamValue(rangeList);
+        return new(DreamProcNativeHelpers.HandleRange(center, range, false));
     }
 
     [DreamProc("oview")]
     [DreamProcParameter("Dist", Type = DreamValueTypeFlag.Float, DefaultValue = 5)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_oview(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
 
         (DreamObjectAtom? center, ViewRange range) = DreamProcNativeHelpers.ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
         if (center is null)
@@ -2084,9 +1859,9 @@ internal static class DreamProcNativeRoot {
             if (!mapManager.TryGetCellAt((eyePos.X + tile.DeltaX, eyePos.Y + tile.DeltaY), eyePos.Z, out var cell))
                 continue;
 
-            view.AddValue(new(cell.Turf));
+            view.Add(new(cell.Turf));
             foreach (var movable in cell.Movables) {
-                view.AddValue(new(movable));
+                view.Add(new(movable));
             }
         }
 
@@ -2100,13 +1875,15 @@ internal static class DreamProcNativeRoot {
         return DreamProcNativeHelpers.HandleOviewersOhearers(bundle, usr, false);
     }
 
-    private static string List2Params(IDreamList list) {
+    private static string List2Params(DreamList list) {
         StringBuilder paramBuilder = new StringBuilder();
 
-        foreach (DreamValue entry in list.EnumerateValues()) {
-            if (list.ContainsKey(entry)) {
+        foreach (DreamValue entry in list.Enumerate()) {
+            if (list.ElementHasAssociation(entry)) {
+                using var entryValue = list.GetElement(entry);
+
                 paramBuilder.Append(
-                    $"{HttpUtility.UrlEncode(entry.Stringify())}={HttpUtility.UrlEncode(list.GetValue(entry).Stringify())}");
+                    $"{HttpUtility.UrlEncode(entry.Stringify())}={HttpUtility.UrlEncode(entryValue.Stringify())}");
             } else {
                 paramBuilder.Append(HttpUtility.UrlEncode(entry.Stringify()));
             }
@@ -2119,36 +1896,24 @@ internal static class DreamProcNativeRoot {
         return paramBuilder.ToString();
     }
 
-    public static DreamList Params2List(DreamObjectTree objectTree, string queryString) {
-        queryString = queryString.Replace(";", "&");
-        NameValueCollection query = HttpUtility.ParseQueryString(queryString);
-        DreamList list = objectTree.CreateList();
+    public static DantomList Params2List(DreamObjectTree objectTree, string queryString) {
+        var list = objectTree.CreateList();
 
-        foreach (string? queryKey in query.AllKeys) {
-            string[]? queryValues = query.GetValues(queryKey);
+        foreach (var (key, value) in ParamsHelpers.EnumerateParams2List(queryString)) {
+            switch (value) {
+                case IEnumerable<string> valueEnumerable:
+                    var nestedList = objectTree.CreateList();
 
-            if (queryValues == null)
-                continue;
+                    foreach (var nestedListValue in valueEnumerable)
+                        nestedList.Add(new(nestedListValue));
 
-            if (queryKey == null) { // queryValues contains every value without a key
-                foreach (string value in queryValues.Distinct()) {
-                    int count = queryValues.Count(item => item == value);
-
-                    if (count > 1) { // "a;a;a" creates list(a=list("","",""))
-                        var valueList = objectTree.CreateList(count);
-
-                        for (int i = 0; i < count; i++)
-                            valueList.AddValue(new(string.Empty));
-
-                        list.SetValue(new(value), new(valueList));
-                    } else {
-                        list.SetValue(new(value), new(string.Empty));
-                    }
-                }
-            } else {
-                string queryValue = queryValues[^1]; //Use the last appearance of the key in the query
-
-                list.SetValue(new DreamValue(queryKey), new DreamValue(queryValue));
+                    list.Set(new(key), new(nestedList));
+                    break;
+                case string valueString:
+                    list.Set(new(key), new(valueString));
+                    break;
+                default:
+                    throw new Exception($"Invalid Params2List value {value}");
             }
         }
 
@@ -2159,7 +1924,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Params", Type = DreamValueTypeFlag.String)]
     public static DreamValue NativeProc_params2list(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamValue paramsValue = bundle.GetArgument(0, "Params");
-        DreamList result;
+        DantomList result;
 
         if (paramsValue.TryGetValueAsString(out var paramsString)) {
             result = Params2List(bundle.ObjectTree, paramsString);
@@ -2204,41 +1969,27 @@ internal static class DreamProcNativeRoot {
         (DreamObjectAtom? center, ViewRange range) = DreamProcNativeHelpers.ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
         if (center is null)
             return new DreamValue(bundle.ObjectTree.CreateList());
-        DreamList rangeList = bundle.ObjectTree.CreateList(range.Height * range.Width);
-        //Have to include centre
-        rangeList.AddValue(new DreamValue(center));
-        if(center.TryGetVariable("contents", out var centerContents) && centerContents.TryGetValueAsDreamList(out var centerContentsList)) {
-            foreach(DreamValue content in centerContentsList.EnumerateValues()) {
-                rangeList.AddValue(content);
-            }
-        }
 
-        if (center is not DreamObjectTurf) { // If it's not a /turf, we have to include its loc and the loc's contents
-            if(center.TryGetVariable("loc",out DreamValue centerLoc) && centerLoc.TryGetValueAsDreamObject<DreamObjectAtom>(out var centerLocObject)) {
-                rangeList.AddValue(centerLoc);
-                if(centerLocObject.GetVariable("contents").TryGetValueAsDreamList(out var locContentsList)) {
-                    foreach (DreamValue content in locContentsList.EnumerateValues()) {
-                        rangeList.AddValue(content);
-                    }
-                }
-            }
-        }
-
-        //And then everything else
-        foreach (var turf in DreamProcNativeHelpers.MakeViewSpiral(center, range)) {
-            rangeList.AddValue(new DreamValue(turf));
-            foreach (DreamValue content in turf.Contents.EnumerateValues()) {
-                rangeList.AddValue(content);
-            }
-        }
-
-        return new DreamValue(rangeList);
+        return new(DreamProcNativeHelpers.HandleRange(center, range, true));
     }
 
     [DreamProc("ref")]
     [DreamProcParameter("Object", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_ref(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        return new DreamValue(bundle.DreamManager.CreateRef(bundle.GetArgument(0, "Object")));
+        var value = bundle.GetArgument(0, "Object");
+        var dreamRef = bundle.RefManager.GetRefString(value);
+
+        return new DreamValue(dreamRef);
+    }
+
+    [DreamProc("refcount")]
+    [DreamProcParameter("Object", Type = DreamValueTypeFlag.DreamObject)]
+    public static DreamValue NativeProc_refcount(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        var value = bundle.GetArgument(0, "Object");
+        if (!value.TryGetValueAsDreamObject<DreamObject>(out var dreamObject))
+            return new(0);
+
+        return new(dreamObject.RefCount - 1); // Don't count the active reference that refcount() is holding
     }
 
     [DreamProc("regex")]
@@ -2257,6 +2008,7 @@ internal static class DreamProcNativeRoot {
         }
 
         var newRegex = bundle.ObjectTree.CreateObject(bundle.ObjectTree.Regex);
+
         newRegex.InitSpawn(new DreamProcArguments(bundle.Arguments));
         return new DreamValue(newRegex);
     }
@@ -2270,68 +2022,22 @@ internal static class DreamProcNativeRoot {
     public static DreamValue NativeProc_replacetext(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamValue haystack = bundle.GetArgument(0, "Haystack");
         DreamValue needle = bundle.GetArgument(1, "Needle");
-        DreamValue replacementArg = bundle.GetArgument(2, "Replacement");
-        bundle.GetArgument(3, "Start").TryGetValueAsInteger(out var start); //1-indexed
-        int end = bundle.GetArgument(4, "End").GetValueAsInteger(); //1-indexed
+        DreamValue replacement = bundle.GetArgument(2, "Replacement");
+        bundle.GetArgument(3, "Start").TryGetValueAsInteger(out var start);
+        bundle.GetArgument(4, "End").TryGetValueAsInteger(out var end);
 
-        if (needle.TryGetValueAsDreamObject<DreamObjectRegex>(out var regexObject)) {
-            // According to the docs, this is the same as /regex.Replace()
-            return DreamProcNativeRegex.RegexReplace(regexObject, haystack, replacementArg, start, end);
-        }
+        return DreamProcNativeHelpers.HandleReplaceText(haystack, needle, replacement, start, end, false);
+    }
 
-        if (!haystack.TryGetValueAsString(out var text)) {
-            return DreamValue.Null;
-        }
-
-        if (start == 0) { // Return unmodified if Start is 0
-            return new(text);
-        } else if (start < 0) { // Negative wrap-around
-            start = Math.Max(start + text.Length + 1, 1);
-        }
-
-        var arg3 = replacementArg.TryGetValueAsString(out var replacement);
-
-        if (end <= 0) { // Zero or negative wrap-around
-            end = Math.Max(end + text.Length + 1, start);
-        }
-
-        if (needle.IsNull) { // Insert the replacement after each char except the last
-            if (!arg3) { // No change if no Replacement was given
-                return new DreamValue(text);
-            }
-
-            // A Start of 2 is the same as 1. This only happens when Needle is null.
-            if (start == 1)
-                start = 2;
-
-            // End cannot reach the last char
-            end = Math.Min(end, text.Length);
-
-            StringBuilder result = new StringBuilder();
-            for (int i = 0; i < text.Length; i++) {
-                result.Append(text[i]);
-                if (i >= start - 2 && i < end - 1)
-                    result.Append(replacement);
-            }
-
-            return new DreamValue(result.ToString());
-        }
-
-        if (needle.TryGetValueAsString(out var needleStr)) {
-            string before = text.Substring(0, start - 1);
-            string after = text.Substring(end - 1);
-            string textSub = text.Substring(start - 1, end - start);
-            string replaced = textSub.Replace(needleStr, replacement, StringComparison.OrdinalIgnoreCase);
-
-            StringBuilder newTextBuilder = new();
-            newTextBuilder.Append(before);
-            newTextBuilder.Append(replaced);
-            newTextBuilder.Append(after);
-
-            return new DreamValue(newTextBuilder.ToString());
-        }
-
-        throw new Exception($"Invalid needle {needle}");
+    [DreamProc("replacetext_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Replacement", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    public static DreamValue NativeProc_replacetext_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_replacetext(bundle, src, usr);
     }
 
     [DreamProc("replacetextEx")]
@@ -2341,44 +2047,24 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
     [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_replacetextEx(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (!bundle.GetArgument(0, "Haystack").TryGetValueAsString(out var text)) {
-            return DreamValue.Null;
-        }
+        DreamValue haystack = bundle.GetArgument(0, "Haystack");
+        DreamValue needle = bundle.GetArgument(1, "Needle");
+        DreamValue replacement = bundle.GetArgument(2, "Replacement");
+        bundle.GetArgument(3, "Start").TryGetValueAsInteger(out var start);
+        bundle.GetArgument(4, "End").TryGetValueAsInteger(out var end);
 
-        var arg3 = bundle.GetArgument(2, "Replacement").TryGetValueAsString(out var replacement);
+        return DreamProcNativeHelpers.HandleReplaceText(haystack, needle, replacement, start, end, true);
+    }
 
-        if (!bundle.GetArgument(1, "Needle").TryGetValueAsString(out var needle)) {
-            if (!arg3) {
-                return new DreamValue(text);
-            }
-
-            //Insert the replacement after each char except the last char
-            //TODO: Properly support non-default start/end values
-            StringBuilder result = new StringBuilder();
-            var pos = 0;
-            while (pos + 1 <= text.Length) {
-                result.Append(text[pos]).Append(arg3);
-                pos += 1;
-            }
-
-            result.Append(text[pos]);
-            return new DreamValue(result.ToString());
-        }
-
-        int start = bundle.GetArgument(3, "Start").GetValueAsInteger(); //1-indexed
-        int end = bundle.GetArgument(4, "End").GetValueAsInteger(); //1-indexed
-
-        if (start == 0) { // Return unmodified
-            return new(text);
-        } else if (start < 0) { // Negative wrap-around
-            start = Math.Max(start + text.Length + 1, 1);
-        }
-
-        if (end <= 0) { // Zero and negative wrap-around
-            end = Math.Max(end + text.Length + 1, start);
-        }
-
-        return new DreamValue(text.Substring(start - 1, end - start).Replace(needle, replacement, StringComparison.Ordinal));
+    [DreamProc("replacetextEx_char")]
+    [DreamProcParameter("Haystack", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Needle", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Replacement", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    public static DreamValue NativeProc_replacetextEx_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_replacetextEx(bundle, src, usr);
     }
 
     [DreamProc("rgb2num")]
@@ -2400,25 +2086,25 @@ internal static class DreamProcNativeRoot {
             return DreamValue.Null;
         }
 
-        DreamList list = bundle.ObjectTree.CreateList();
+        DantomList list = bundle.ObjectTree.CreateList();
 
         switch(space) {
             case 0: //rgb
-                list.AddValue(new DreamValue(c.RByte));
-                list.AddValue(new DreamValue(c.GByte));
-                list.AddValue(new DreamValue(c.BByte));
+                list.Add(new DreamValue(c.RByte));
+                list.Add(new DreamValue(c.GByte));
+                list.Add(new DreamValue(c.BByte));
                 break;
             case 1: //hsv
                 Vector4 hsvcolor = Color.ToHsv(c);
-                list.AddValue(new DreamValue(hsvcolor.X * 360));
-                list.AddValue(new DreamValue(hsvcolor.Y * 100));
-                list.AddValue(new DreamValue(hsvcolor.Z * 100));
+                list.Add(new DreamValue(hsvcolor.X * 360));
+                list.Add(new DreamValue(hsvcolor.Y * 100));
+                list.Add(new DreamValue(hsvcolor.Z * 100));
                 break;
             case 2: //hsl
                 Vector4 hslcolor = Color.ToHsl(c);
-                list.AddValue(new DreamValue(hslcolor.X * 360));
-                list.AddValue(new DreamValue(hslcolor.Y * 100));
-                list.AddValue(new DreamValue(hslcolor.Z * 100));
+                list.Add(new DreamValue(hslcolor.X * 360));
+                list.Add(new DreamValue(hslcolor.Y * 100));
+                list.Add(new DreamValue(hslcolor.Z * 100));
                 break;
             //case 3: //hcy
                 // TODO Figure out why the chroma for #ca60db is 48 instead of 68
@@ -2433,8 +2119,8 @@ internal static class DreamProcNativeRoot {
                 break;
         }
 
-        if (color.Length == 9 || color.Length == 5) {
-            list.AddValue(new DreamValue(c.AByte));
+        if (color.Length is 9 or 5) {
+            list.Add(new DreamValue(c.AByte));
         }
 
         return new DreamValue(list);
@@ -2442,7 +2128,7 @@ internal static class DreamProcNativeRoot {
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Rgb2NumBadColor() {
-        throw new Exception("bad color");
+        throw new DMException("bad color");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -2478,22 +2164,22 @@ internal static class DreamProcNativeRoot {
                 string[] diceList = diceInput.Split('d');
                 if (diceList.Length < 2) {
                     if (!int.TryParse(diceList[0], out sides))
-                        throw new Exception($"Invalid dice value: {diceInput}");
+                        throw new DMException($"Invalid dice value: {diceInput}");
                 } else {
                     if (!int.TryParse(diceList[0], out dice))
-                        throw new Exception($"Invalid dice value: {diceInput}");
+                        throw new DMException($"Invalid dice value: {diceInput}");
 
                     if (!int.TryParse(diceList[1], out sides)) {
                         string[] sideList = diceList[1].Split('+');
 
                         if (!int.TryParse(sideList[0], out sides) || !int.TryParse(sideList[1], out modifier))
-                            throw new Exception($"Invalid dice value: {diceInput}");
+                            throw new DMException($"Invalid dice value: {diceInput}");
                     }
                 }
             } else if (arg.IsNull) {
                 return new DreamValue(1);
             } else if (!arg.TryGetValueAsInteger(out sides)) {
-                throw new Exception($"Invalid dice value: {arg}");
+                throw new DMException($"Invalid dice value: {arg}");
             }
         } else if (!bundle.GetArgument(0, "ndice").TryGetValueAsInteger(out dice) || !bundle.GetArgument(1, "sides").TryGetValueAsInteger(out sides)) {
             return new DreamValue(0);
@@ -2510,7 +2196,7 @@ internal static class DreamProcNativeRoot {
     [DreamProc("sha1")]
     [DreamProcParameter("T", Type = DreamValueTypeFlag.String | DreamValueTypeFlag.DreamResource)]
     public static DreamValue NativeProc_sha1(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length > 1) throw new Exception("sha1() only takes one argument");
+        if (bundle.Arguments.Length > 1) throw new DMException("sha1() only takes one argument");
         DreamValue arg = bundle.GetArgument(0, "T");
         byte[] bytes;
 
@@ -2555,7 +2241,7 @@ internal static class DreamProcNativeRoot {
     [DreamProc("sign")]
     [DreamProcParameter("A", Type = DreamValueTypeFlag.Float)]
     public static DreamValue NativeProc_sign(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length != 1) throw new Exception($"expected 1 argument (found {bundle.Arguments.Length})");
+        if (bundle.Arguments.Length != 1) throw new DMException($"expected 1 argument (found {bundle.Arguments.Length})");
         DreamValue arg = bundle.GetArgument(0, "A");
 
         // Any non-num returns 0
@@ -2570,7 +2256,7 @@ internal static class DreamProcNativeRoot {
 
     [DreamProc("sleep")]
     [DreamProcParameter("Delay", Type = DreamValueTypeFlag.Float)]
-    public static async Task<DreamValue> NativeProc_sleep(AsyncNativeProc.State state) {
+    public static async Task<DreamValue> NativeProc_sleep(AsyncNativeProc.AsyncNativeProcState state) {
         state.GetArgument(0, "Delay").TryGetValueAsFloat(out float delay);
 
         await state.ProcScheduler.CreateDelay(delay);
@@ -2706,6 +2392,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("volume", Type = DreamValueTypeFlag.Float)]
     public static DreamValue NativeProc_sound(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
         DreamObject soundObject = bundle.ObjectTree.CreateObject(bundle.ObjectTree.Sound);
+
         soundObject.InitSpawn(new DreamProcArguments(bundle.Arguments));
         return new DreamValue(soundObject);
     }
@@ -2739,7 +2426,7 @@ internal static class DreamProcNativeRoot {
             end = Math.Min(end + text.Length + 1, text.Length);
 
         if(start == 0 || start > text.Length || start > end)
-            throw new Exception("bad text or out of bounds");
+            throw new DMException("bad text or out of bounds");
 
         string result = text.Remove(start - 1, (end-start)).Insert(start - 1, insertText);
 
@@ -2775,7 +2462,7 @@ internal static class DreamProcNativeRoot {
             end = Math.Min(end + textElements.LengthInTextElements + 1, textElements.LengthInTextElements);
 
         if(start == 0 || start > textElements.LengthInTextElements || start > end)
-            throw new Exception("bad text or out of bounds");
+            throw new DMException("bad text or out of bounds");
 
         string result = textElements.SubstringByTextElements(0, start - 1);
         result += insertText;
@@ -2792,25 +2479,24 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     [DreamProcParameter("include_delimiters", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_splittext(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (!bundle.GetArgument(0, "Text").TryGetValueAsString(out var text)) {
+        if (!bundle.GetArgument(0, "Text").TryGetValueAsString(out var rawtext)) {
             return new DreamValue(bundle.ObjectTree.CreateList());
         }
 
-        int start = 0;
-        int end = 0;
-        if(bundle.GetArgument(2, "Start").TryGetValueAsInteger(out start))
+        if (bundle.GetArgument(2, "Start").TryGetValueAsInteger(out int start))
             start -= 1; //1-indexed
-        if(bundle.GetArgument(3, "End").TryGetValueAsInteger(out end))
+        if (bundle.GetArgument(3, "End").TryGetValueAsInteger(out int end))
             if(end == 0)
-                end = text.Length;
+                end = rawtext.Length;
             else
                 end -= 1; //1-indexed
         bool includeDelimiters = false;
         if(bundle.GetArgument(4, "include_delimiters").TryGetValueAsInteger(out var includeDelimitersInt))
             includeDelimiters = includeDelimitersInt != 0; //idk why BYOND doesn't just use truthiness, but it doesn't, so...
 
-        if(start > 0 || end < text.Length)
-            text = text[Math.Max(start,0)..Math.Min(end, text.Length)];
+        string text = rawtext;
+        if (start > 0 || end < rawtext.Length)
+            text = rawtext[Math.Max(start, 0)..Math.Min(end, text.Length)];
 
         var delim = bundle.GetArgument(1, "Delimiter"); //can either be a regex or string
 
@@ -2825,9 +2511,18 @@ internal static class DreamProcNativeRoot {
                 }
 
                 values.Add(text.Substring(pos));
+                if (start > 0)
+                    values[0] = rawtext.Substring(0, start) + values[0];
+                if (end < rawtext.Length)
+                    values[^1] += rawtext.Substring(end, rawtext.Length - end);
                 return new DreamValue(bundle.ObjectTree.CreateList(values.ToArray()));
             } else {
-                return new DreamValue(bundle.ObjectTree.CreateList(regexObject.Regex.Split(text)));
+                var values = regexObject.Regex.Split(text);
+                if (start > 0)
+                    values[0] = rawtext.Substring(0, start) + values[0];
+                if (end < rawtext.Length)
+                    values[^1] += rawtext.Substring(end, rawtext.Length - end);
+                return new DreamValue(bundle.ObjectTree.CreateList(values));
             }
         } else if (delim.TryGetValueAsString(out var delimiter)) {
             string[] splitText;
@@ -2846,21 +2541,36 @@ internal static class DreamProcNativeRoot {
                 splitText = text.Split(delimiter);
             }
 
+            if (start > 0)
+                splitText[0] = rawtext.Substring(0, start) + splitText[0];
+            if (end < rawtext.Length)
+                splitText[^1] += rawtext.Substring(end, rawtext.Length - end);
             return new DreamValue(bundle.ObjectTree.CreateList(splitText));
         } else {
             return new DreamValue(bundle.ObjectTree.CreateList());
         }
     }
 
-    private static void OutputToStatPanel(DreamManager dreamManager, DreamConnection connection, DreamValue name, DreamValue value) {
+    [DreamProc("splittext_char")]
+    [DreamProcParameter("Text", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Delimiter", Type = DreamValueTypeFlag.String)]
+    [DreamProcParameter("Start", Type = DreamValueTypeFlag.Float, DefaultValue = 1)]
+    [DreamProcParameter("End", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    [DreamProcParameter("include_delimiters", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
+    public static DreamValue NativeProc_splittext_char(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
+        //Wrapper function, Opendream defaults to counting by chars instead of bytes.
+        return NativeProc_splittext(bundle, src, usr);
+    }
+
+    private static void OutputToStatPanel(DreamRefManager refManager, DreamConnection connection, DreamValue name, DreamValue value) {
         if (name.IsNull && value.TryGetValueAsDreamList(out var list)) {
-            foreach (var item in list.EnumerateValues())
-                OutputToStatPanel(dreamManager, connection, name, item);
+            foreach (var item in list.Enumerate())
+                OutputToStatPanel(refManager, connection, name, item);
         } else {
             string nameStr = name.Stringify();
             string? atomRef = null;
             if (value.TryGetValueAsDreamObject<DreamObjectAtom>(out _)) // Atoms are clickable
-                atomRef = dreamManager.CreateRef(value);
+                atomRef = refManager.GetRefString(value);
 
             connection.AddStatPanelLine(nameStr, value.Stringify(), atomRef);
         }
@@ -2874,7 +2584,7 @@ internal static class DreamProcNativeRoot {
         DreamValue value = bundle.GetArgument(1, "Value");
 
         if (usr is DreamObjectMob { Connection: {} usrConnection })
-            OutputToStatPanel(bundle.DreamManager, usrConnection, name, value);
+            OutputToStatPanel(bundle.RefManager, usrConnection, name, value);
 
         return DreamValue.Null;
     }
@@ -2891,7 +2601,7 @@ internal static class DreamProcNativeRoot {
         if (usr is DreamObjectMob { Connection: {} connection }) {
             connection.SetOutputStatPanel(panel);
             if (!name.IsNull || !value.IsNull) {
-                OutputToStatPanel(bundle.DreamManager, connection, name, value);
+                OutputToStatPanel(bundle.RefManager, connection, name, value);
             }
 
             return new DreamValue(connection.SelectedStatPanel == panel ? 1 : 0);
@@ -2975,7 +2685,7 @@ internal static class DreamProcNativeRoot {
         } else if (value.IsNull) {
             return DreamValue.Null;
         } else {
-            throw new Exception($"Invalid argument to text2num: {value}");
+            throw new DMException($"Invalid argument to text2num: {value}");
         }
     }
 
@@ -3036,7 +2746,7 @@ internal static class DreamProcNativeRoot {
 
         if (!bundle.GetArgument(0, "timestamp").TryGetValueAsFloat(out var timestamp)) {
             // TODO This copes with nulls and is a sane default, but BYOND has weird returns for strings and stuff
-            bundle.DreamManager.WorldInstance.GetVariable("timeofday").TryGetValueAsFloat(out timestamp);
+            timestamp = bundle.DreamManager.WorldInstance.TimeOfDay;
         }
 
         if (!bundle.GetArgument(1, "format").TryGetValueAsString(out var format)) {
@@ -3099,18 +2809,16 @@ internal static class DreamProcNativeRoot {
         DreamValue dirArg = bundle.GetArgument(0, "dir");
         DreamValue angleArg = bundle.GetArgument(1, "angle");
 
+        if (dirArg.TryGetValueAsDreamObject<DreamObjectIcon>(out var icon)) {
+            DreamObjectIcon clonedIcon = icon.Clone();
+
+            icon.Turn(angleArg);
+            return new(clonedIcon);
+        }
+
         // Handle an invalid angle, defaults to 0
         if (!angleArg.TryGetValueAsFloat(out float angle)) {
             angle = 0;
-        }
-
-        // If Dir is actually an icon, call /icon.Turn
-        if (dirArg.TryGetValueAsDreamObject<DreamObjectIcon>(out var icon)) {
-            // Clone icon here since it's specified to return a new one
-            DreamObjectIcon clonedIcon = icon.Clone();
-
-            DreamProcNativeIcon._NativeProc_TurnInternal(clonedIcon, angle);
-            return new(clonedIcon);
         }
 
         // If Dir is actually a matrix, call /matrix.Turn
@@ -3123,7 +2831,7 @@ internal static class DreamProcNativeRoot {
 
         // If Dir is not an integer, throw
         if (!dirArg.TryGetValueAsInteger(out int possibleDir)) {
-            throw new Exception("expected icon, matrix or integer");
+            throw new DMException("expected icon, matrix or integer");
         }
 
         AtomDirection dir = (AtomDirection)possibleDir;
@@ -3187,14 +2895,14 @@ internal static class DreamProcNativeRoot {
     [DreamProc("typesof")]
     [DreamProcParameter("Item1", Type = DreamValueTypeFlag.DreamType | DreamValueTypeFlag.DreamObject | DreamValueTypeFlag.String)]
     public static DreamValue NativeProc_typesof(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        DreamList list = bundle.ObjectTree.CreateList(bundle.Arguments.Length); // Assume every arg will add at least one type
+        DantomList list = bundle.ObjectTree.CreateList(bundle.Arguments.Length); // Assume every arg will add at least one type
 
         foreach (var typeValue in bundle.Arguments) {
             IEnumerable<int>? addingProcs = null;
 
             if (!typeValue.TryGetValueAsType(out var type)) {
                 if (typeValue.TryGetValueAsDreamObject(out var typeObj)) {
-                    if (typeObj is null or DreamList) // typesof() ignores nulls and lists
+                    if (typeObj is null or DantomList) // typesof() ignores nulls and lists
                         continue;
 
                     type = typeObj.ObjectDefinition.TreeEntry;
@@ -3215,13 +2923,13 @@ internal static class DreamProcNativeRoot {
 
             if (addingProcs != null) {
                 foreach (var procId in addingProcs) {
-                    list.AddValue(new DreamValue(bundle.ObjectTree.Procs[procId]));
+                    list.Add(new DreamValue(bundle.ObjectTree.Procs[procId]));
                 }
             } else {
                 var descendants = bundle.ObjectTree.GetAllDescendants(type);
 
                 foreach (var descendant in descendants) {
-                    list.AddValue(new DreamValue(descendant));
+                    list.Add(new DreamValue(descendant));
                 }
             }
         }
@@ -3267,7 +2975,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Max", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("inclusive", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_values_cut_over(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length < 2 || bundle.Arguments.Length > 3) throw new Exception($"expected 2-3 arguments (found {bundle.Arguments.Length})");
+        if (bundle.Arguments.Length < 2 || bundle.Arguments.Length > 3) throw new DMException($"expected 2-3 arguments (found {bundle.Arguments.Length})");
 
         DreamValue argList = bundle.GetArgument(0, "Alist");
         DreamValue argMax = bundle.GetArgument(1, "Max");
@@ -3281,7 +2989,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Min", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("inclusive", Type = DreamValueTypeFlag.Float, DefaultValue = 0)]
     public static DreamValue NativeProc_values_cut_under(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length < 2 || bundle.Arguments.Length > 3) throw new Exception($"expected 2-3 arguments (found {bundle.Arguments.Length})");
+        if (bundle.Arguments.Length < 2 || bundle.Arguments.Length > 3) throw new DMException($"expected 2-3 arguments (found {bundle.Arguments.Length})");
 
         DreamValue argList = bundle.GetArgument(0, "Alist");
         DreamValue argMin = bundle.GetArgument(1, "Min");
@@ -3297,15 +3005,15 @@ internal static class DreamProcNativeRoot {
         var cutCount = 0; // number of values cut from the list
         var min = argMin.UnsafeGetValueAsFloat();
 
-        if (argList.TryGetValueAsIDreamList(out var list)) {
+        if (argList.TryGetValueAsDreamList(out var list)) {
             if (!list.IsAssociative) {
                 cutCount = list.GetLength();
                 list.Cut();
                 return new DreamValue(cutCount);
             }
 
-            var values = list.GetValues();
-            var assocValues = list.GetAssociativeValues();
+            var values = list.CopyKeys();
+            var assocValues = list.GetTightPairs();
 
             // Nuke any keys without values
             if (values.Count != assocValues.Count) {
@@ -3313,8 +3021,7 @@ internal static class DreamProcNativeRoot {
                     var val = values[index];
                     if (!assocValues.ContainsKey(val)) {
                         cutCount += 1;
-                        index -= 1;
-                        list.RemoveValue(val);
+                        list.Remove(val);
                     }
                 }
             }
@@ -3326,12 +3033,12 @@ internal static class DreamProcNativeRoot {
                         case true when !under && valFloat >= min:
                         case false when under && valFloat < min:
                         case false when !under && valFloat > min:
-                            list.RemoveValue(key);
+                            list.Remove(key);
                             cutCount += 1;
                             break;
                     }
                 } else {
-                    list.RemoveValue(key); // Keys without numeric values seem to always be removed
+                    list.Remove(key); // Keys without numeric values seem to always be removed
                     cutCount += 1;
                 }
             }
@@ -3344,16 +3051,16 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("A", Type = DreamValueTypeFlag.DreamObject)]
     [DreamProcParameter("B", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_values_dot(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length != 2) throw new Exception("expected 2 arguments");
+        if (bundle.Arguments.Length != 2) throw new DMException("expected 2 arguments");
 
         DreamValue argA = bundle.GetArgument(0, "A");
         DreamValue argB = bundle.GetArgument(1, "B");
 
         float sum = 0; // Default return is 0 for invalid args
 
-        if (argA.TryGetValueAsIDreamList(out var listA) && listA.IsAssociative && argB.TryGetValueAsIDreamList(out var listB) && listB.IsAssociative) {
-            var aValues = listA.GetAssociativeValues();
-            var bValues = listB.GetAssociativeValues();
+        if (argA.TryGetValueAsDreamList(out var listA) && listA.IsAssociative && argB.TryGetValueAsDreamList(out var listB) && listB.IsAssociative) {
+            var aValues = listA.GetTightPairs();
+            var bValues = listB.GetTightPairs();
 
             // sum += valueA * valueB
             // for each assoc value whose key exists in both lists
@@ -3372,14 +3079,14 @@ internal static class DreamProcNativeRoot {
     [DreamProc("values_product")]
     [DreamProcParameter("Alist", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_values_product(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length != 1) throw new Exception("expected 1 argument");
+        if (bundle.Arguments.Length != 1) throw new DMException("expected 1 argument");
 
         DreamValue arg = bundle.GetArgument(0, "Alist");
 
         float product = 1; // Default return is 1 for invalid args
 
-        if (arg.TryGetValueAsIDreamList(out var list) && list.IsAssociative) {
-            var assocValues = list.GetAssociativeValues();
+        if (arg.TryGetValueAsDreamList(out var list) && list.IsAssociative) {
+            var assocValues = list.GetTightPairs();
             foreach (var (_,value) in assocValues) {
                 if(value.TryGetValueAsFloat(out var valFloat)) product *= valFloat;
             }
@@ -3391,14 +3098,14 @@ internal static class DreamProcNativeRoot {
     [DreamProc("values_sum")]
     [DreamProcParameter("Alist", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_values_sum(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        if (bundle.Arguments.Length != 1) throw new Exception("expected 1 argument");
+        if (bundle.Arguments.Length != 1) throw new DMException("expected 1 argument");
 
         DreamValue arg = bundle.GetArgument(0, "Alist");
 
         float sum = 0; // Default return is 0 for invalid args
 
-        if (arg.TryGetValueAsIDreamList(out var list) && list.IsAssociative) {
-            var assocValues = list.GetAssociativeValues();
+        if (arg.TryGetValueAsDreamList(out var list) && list.IsAssociative) {
+            var assocValues = list.GetTightPairs();
             foreach (var (_,value) in assocValues) {
                 if(value.TryGetValueAsFloat(out var valFloat)) sum += valFloat;
             }
@@ -3411,17 +3118,19 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Dist", Type = DreamValueTypeFlag.Float, DefaultValue = 5)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_view(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) {
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
 
         (DreamObjectAtom? center, ViewRange range) = DreamProcNativeHelpers.ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
         if (center is null)
             return new(view);
 
         if (center.TryGetVariable("contents", out var centerContents) && centerContents.TryGetValueAsDreamList(out var centerContentsList)) {
-            foreach (var item in centerContentsList.EnumerateValues()) {
-                view.AddValue(item);
+            foreach (var item in centerContentsList.Enumerate()) {
+                view.Add(item);
             }
         }
+
+        centerContents.Dispose();
 
         // Center gets included during the walk through the tiles
 
@@ -3436,9 +3145,9 @@ internal static class DreamProcNativeRoot {
             if (!bundle.MapManager.TryGetCellAt((eyePos.X + tile.DeltaX, eyePos.Y + tile.DeltaY), eyePos.Z, out var cell))
                 continue;
 
-            view.AddValue(new(cell.Turf));
+            view.Add(new(cell.Turf));
             foreach (var movable in cell.Movables) {
-                view.AddValue(new(movable));
+                view.Add(new(movable));
             }
         }
 
@@ -3564,7 +3273,7 @@ internal static class DreamProcNativeRoot {
     [DreamProc("winexists")]
     [DreamProcParameter("player", Type = DreamValueTypeFlag.DreamObject)]
     [DreamProcParameter("control_id", Type = DreamValueTypeFlag.String)]
-    public static async Task<DreamValue> NativeProc_winexists(AsyncNativeProc.State state) {
+    public static async Task<DreamValue> NativeProc_winexists(AsyncNativeProc.AsyncNativeProcState state) {
         DreamValue player = state.GetArgument(0, "player");
         if (!state.GetArgument(1, "control_id").TryGetValueAsString(out var controlId)) {
             return DreamValue.EmptyString;
@@ -3578,7 +3287,7 @@ internal static class DreamProcNativeRoot {
         }
 
         if (connection == null) {
-            throw new Exception($"Invalid client {player}");
+            throw new DMException($"Invalid client {player}");
         }
 
         return await connection.WinExists(controlId);
@@ -3588,7 +3297,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("player", Type = DreamValueTypeFlag.DreamObject)]
     [DreamProcParameter("control_id", Type = DreamValueTypeFlag.String)]
     [DreamProcParameter("params", Type = DreamValueTypeFlag.String)]
-    public static async Task<DreamValue> NativeProc_winget(AsyncNativeProc.State state) {
+    public static async Task<DreamValue> NativeProc_winget(AsyncNativeProc.AsyncNativeProcState state) {
         DreamValue player = state.GetArgument(0, "player");
         state.GetArgument(1, "control_id").TryGetValueAsString(out var controlId);
         if (!state.GetArgument(2, "params").TryGetValueAsString(out var paramsValue))
@@ -3602,7 +3311,7 @@ internal static class DreamProcNativeRoot {
         }
 
         if (connection == null) {
-            throw new Exception($"Invalid client {player}");
+            throw new DMException($"Invalid client {player}");
         }
 
         if (string.IsNullOrEmpty(controlId) && paramsValue == "hwmode") {
@@ -3635,7 +3344,7 @@ internal static class DreamProcNativeRoot {
         }
 
         if (!winsetParams.TryGetValueAsString(out var winsetParamsStr)) {
-            if (winsetParams.TryGetValueAsIDreamList(out var winsetParamsList)) {
+            if (winsetParams.TryGetValueAsDreamList(out var winsetParamsList)) {
                 winsetParamsStr = List2Params(winsetParamsList);
             } else {
                 throw new ArgumentException($"Invalid \"params\" argument {winsetParams}");

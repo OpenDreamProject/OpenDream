@@ -40,6 +40,7 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
     [ViewVariables] public int Plane = -32767;
     [ViewVariables] public BlendMode BlendMode = BlendMode.Default;
     [ViewVariables] public AppearanceFlags AppearanceFlags = AppearanceFlags.None;
+    [ViewVariables] public VisFlags VisFlags = VisFlags.None;
     [ViewVariables] public sbyte Invisibility;
     [ViewVariables] public bool Opacity;
     [ViewVariables] public bool Override;
@@ -54,6 +55,10 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
     [ViewVariables] public Vector2i MaptextSize = new(32,32);
     [ViewVariables] public Vector2i MaptextOffset = new(0,0);
     [ViewVariables] public string? Maptext;
+    [ViewVariables] public int MouseDragPointer;
+    [ViewVariables] public bool MouseDropZone;
+    [ViewVariables] public int MouseOverPointer;
+    [ViewVariables] public int MouseDropPointer;
 
     /// <summary>
     /// Used by atoms to mark what mouse events are enabled. Doesn't mean anything outside the context of atoms.
@@ -130,6 +135,7 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         RenderTarget = appearance.RenderTarget;
         BlendMode = appearance.BlendMode;
         AppearanceFlags = appearance.AppearanceFlags;
+        VisFlags = appearance.VisFlags;
         Invisibility = appearance.Invisibility;
         Opacity = appearance.Opacity;
         MouseOpacity = appearance.MouseOpacity;
@@ -138,6 +144,10 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         MaptextSize = appearance.MaptextSize;
         MaptextOffset = appearance.MaptextOffset;
         EnabledMouseEvents = appearance.EnabledMouseEvents;
+        MouseDragPointer = appearance.MouseDragPointer;
+        MouseDropZone = appearance.MouseDropZone;
+        MouseOverPointer = appearance.MouseOverPointer;
+        MouseDropPointer = appearance.MouseDropPointer;
 
         Overlays.Clear();
         Underlays.Clear();
@@ -149,7 +159,13 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         VisContents.AddRange(appearance.VisContents);
         Filters.AddRange(appearance.Filters);
         Verbs.AddRange(appearance.Verbs);
-        Array.Copy(appearance.Transform, Transform, 6);
+
+        if (appearance.Transform == Default.Transform) {
+            Transform = Default.Transform;
+        } else {
+            Transform = new float[6];
+            Array.Copy(appearance.Transform, Transform, 6);
+        }
     }
 
     public override bool Equals(object? obj) => obj is MutableAppearance appearance && Equals(appearance);
@@ -175,6 +191,7 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         if (appearance.RenderTarget != RenderTarget) return false;
         if (appearance.BlendMode != BlendMode) return false;
         if (appearance.AppearanceFlags != AppearanceFlags) return false;
+        if (appearance.VisFlags != VisFlags) return false;
         if (appearance.Invisibility != Invisibility) return false;
         if (appearance.Opacity != Opacity) return false;
         if (appearance.MouseOpacity != MouseOpacity) return false;
@@ -187,6 +204,10 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         if (appearance.Maptext != Maptext) return false;
         if (appearance.MaptextSize != MaptextSize) return false;
         if (appearance.MaptextOffset != MaptextOffset) return false;
+        if (MouseDragPointer != appearance.MouseDragPointer) return false;
+        if (MouseDropZone != appearance.MouseDropZone) return false;
+        if (MouseOverPointer != appearance.MouseOverPointer) return false;
+        if (MouseDropPointer != appearance.MouseDropPointer) return false;
 
         for (int i = 0; i < Filters.Count; i++) {
             if (appearance.Filters[i] != Filters[i]) return false;
@@ -273,9 +294,14 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
         hashCode.Add(RenderTarget);
         hashCode.Add(BlendMode);
         hashCode.Add(AppearanceFlags);
+        hashCode.Add(VisFlags);
         hashCode.Add(Maptext);
         hashCode.Add(MaptextOffset);
         hashCode.Add(MaptextSize);
+        hashCode.Add(MouseDragPointer);
+        hashCode.Add(MouseDropZone);
+        hashCode.Add(MouseOverPointer);
+        hashCode.Add(MouseDropPointer);
 
         foreach (var overlay in Overlays) {
             hashCode.Add(overlay.GetHashCode());
@@ -360,6 +386,19 @@ public enum AppearanceFlags {
     TileMover = 2048
 }
 
+[Flags]
+public enum VisFlags {
+    None = 0,
+    InheritIcon = 1,
+    InheritIconState = 2,
+    InheritDir = 4,
+    InheritLayer = 8,
+    InheritPlane = 16,
+    InheritId = 32,
+    Underlay = 64,
+    Hide = 128
+}
+
 [Flags] //kinda, but only EASE_IN and EASE_OUT are used as bitflags, everything else is an enum
 public enum AnimationEasing {
     Linear = 0,
@@ -415,6 +454,7 @@ public enum IconAppearanceProperty : byte {
         Plane,
         BlendMode,
         AppearanceFlags,
+        VisFlags,
         Invisibility,
         Opacity,
         Override,
@@ -431,6 +471,10 @@ public enum IconAppearanceProperty : byte {
         MaptextSize,
         MaptextOffset,
         EnabledMouseEvents,
+        MouseDragPointer,
+        MouseDropZone,
+        MouseOverPointer,
+        MouseDropPointer,
         Id,
         End
     }

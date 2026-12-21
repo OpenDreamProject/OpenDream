@@ -1,4 +1,6 @@
+#ifdef OPENDREAM
 #pragma FileAlreadyIncluded error
+#endif
 
 #define MULTIPLE_INCLUDE_NAME first
 #include "test_module/multiple_include_module.dm"

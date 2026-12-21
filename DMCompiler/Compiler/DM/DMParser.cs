@@ -143,15 +143,19 @@ namespace DMCompiler.Compiler.DM {
 
         // TEMPORARY - REMOVE WHEN IT MATCHES THE ABOVE
         private static readonly TokenType[] ImplementedOperatorOverloadTypes = [
+            TokenType.DM_And,
+            TokenType.DM_AndEquals,
+            TokenType.DM_Bar,
+            TokenType.DM_BarEquals,
             TokenType.DM_Plus,
             TokenType.DM_Minus,
             TokenType.DM_Star,
             TokenType.DM_StarEquals,
             TokenType.DM_Slash,
             TokenType.DM_SlashEquals,
-            TokenType.DM_Bar,
             TokenType.DM_DoubleSquareBracket,
             TokenType.DM_DoubleSquareBracketEquals,
+            TokenType.DM_Tilde,
             TokenType.DM_ConstantString,
         ];
 
@@ -769,14 +773,16 @@ namespace DMCompiler.Compiler.DM {
                                     return new DMASTProcStatementBrowseResource(loc, leftShift.LHS, file, filepath);
                                 }
                                 case "output": {
-                                    if (procCall.Parameters.Length != 2) {
+                                    if (procCall.Parameters.Length is not 1 and not 2) {
                                         Emit(WarningCode.InvalidArgumentCount, procCall.Location,
-                                            "output() requires 2 parameters");
+                                            "output() requires 1 or 2 parameters");
                                         return new DMASTInvalidProcStatement(procCall.Location);
                                     }
 
                                     DMASTExpression msg = procCall.Parameters[0].Value;
-                                    DMASTExpression control = procCall.Parameters[1].Value;
+                                    DMASTExpression control = procCall.Parameters.Length == 2
+                                        ? procCall.Parameters[1].Value
+                                        : new DMASTConstantNull(loc);
                                     return new DMASTProcStatementOutputControl(loc, leftShift.LHS, msg, control);
                                 }
                                 case "link": {

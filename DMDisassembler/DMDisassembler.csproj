@@ -12,13 +12,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!--
-    ImageSharp advisories that need to be suppressed pending a more permanent fix
-    -->
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\OpenDreamShared\OpenDreamShared.csproj" />
     <ProjectReference Include="..\OpenDreamRuntime\OpenDreamRuntime.csproj" />
   </ItemGroup>

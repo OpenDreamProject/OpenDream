@@ -44,8 +44,13 @@ public sealed class InterfaceMacroSet : InterfaceElement {
         Macros.Add(macroDescriptor.Id.AsRaw(), new InterfaceMacro(_inputContextName, macroDescriptor, _entitySystemManager, _inputManager, _inputContext, _uiManager));
     }
 
-    public void SetActive() {
-        _inputManager.Contexts.SetActiveContext($"{InputContextPrefix}{ElementDescriptor.Id}");
+    public static void SetActive(IInputManager inputManager, InterfaceMacroSet? macroSet) {
+        if (macroSet is not null) {
+            inputManager.Contexts.SetActiveContext($"{InputContextPrefix}{macroSet.Id}");
+        } else {
+            // RT's default input context, ensure things like buttons still work
+            inputManager.Contexts.SetActiveContext("common");
+        }
     }
 }
 

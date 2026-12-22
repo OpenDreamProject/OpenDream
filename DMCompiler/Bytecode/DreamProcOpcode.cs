@@ -315,6 +315,8 @@ public enum DreamProcOpcode : byte {
     JumpIfReferenceNotNull = 0x9E,
     [OpcodeMetadata(1, OpcodeArgType.TypeId, OpcodeArgType.ArgType, OpcodeArgType.StackDelta)]
     CreateObjectDirect = 0x9F,
+    [OpcodeMetadata(1, OpcodeArgType.Reference)]
+    CreatePointer = 0xA0,
 }
 // ReSharper restore MissingBlankLines
 

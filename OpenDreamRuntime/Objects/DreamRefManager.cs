@@ -93,6 +93,7 @@ public sealed partial class DreamRefManager {
             RefType.DreamObjectCallee,
             RefType.DreamObjectVector,
             RefType.DreamObjectSavefile,
+            RefType.DreamObjectPointer,
         ];
 
         foreach (var type in bucketTypes) {
@@ -165,6 +166,7 @@ public sealed partial class DreamRefManager {
                 DreamObjectCallee callee => CreateRef(RefType.DreamObjectCallee, callee),
                 DreamObjectVector vector => CreateRef(RefType.DreamObjectVector, vector),
                 DreamObjectSavefile savefile => CreateRef(RefType.DreamObjectSavefile, savefile),
+                DreamObjectPointer pointer => CreateRef(RefType.DreamObjectPointer, pointer),
                 ProcArgsList argsList => CreateRef(RefType.DreamObjectListArgs, argsList),
                 DreamAssocList assocList => CreateRef(RefType.DreamObjectAssocList, assocList),
                 DreamList list when list.GetType() == typeof(DreamList) => CreateRef(RefType.DreamObjectList, list),
@@ -232,6 +234,9 @@ public sealed partial class DreamRefManager {
             case RefType.DreamObjectVector:
             case RefType.DreamObjectSavefile:
                 return new(GetFromBucket(@ref));
+
+            case RefType.DreamObjectPointer:
+                return DreamValue.Null;
 
             case RefType.String:
                 return _objectTree.Strings.Count > refId
@@ -403,6 +408,7 @@ public enum RefType : uint {
     DreamType = 0x9000000, //in byond type is from 0x8 to 0xb, but fuck that
     DreamResource = 0x27000000, //Equivalent to file
     DreamAppearance = 0x3A000000,
+    DreamObjectPointer = 0x3C000000,
     Proc = 0x26000000,
     Number = 0x2A000000,
     DreamObjectFilter = 0x53000000,

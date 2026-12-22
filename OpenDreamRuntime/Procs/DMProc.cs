@@ -360,6 +360,7 @@ public sealed class DMProcState : ProcState {
         {DreamProcOpcode.CreateListNResources, DMOpcodeHandlers.CreateListNResources},
         {DreamProcOpcode.IsTypeDirect, DMOpcodeHandlers.IsTypeDirect},
         {DreamProcOpcode.CreateObjectDirect, DMOpcodeHandlers.CreateObjectDirect},
+        {DreamProcOpcode.CreatePointer, DMOpcodeHandlers.CreatePointer},
         {DreamProcOpcode.ReturnReferenceValue, DMOpcodeHandlers.ReturnReferenceValue},
         {DreamProcOpcode.ReturnFloat, DMOpcodeHandlers.ReturnFloat}
     };
@@ -653,6 +654,20 @@ public sealed class DMProcState : ProcState {
         _localVariables[id] = value;
     }
 
+    [MustDisposeResource]
+    public DreamValue GetVarSlot(int slot) {
+        var value = _localVariables[slot];
+
+        value.IncRef();
+        return value;
+    }
+
+    public void SetVarSlot(int slot, DreamValue value) {
+        value.IncRef();
+        _localVariables[slot].Dispose();
+        _localVariables[slot] = value;
+    }
+
     public void SetLocal(int id, DreamValue value) {
         id += ArgumentCount; // Arguments take up the first local var slots
 
@@ -774,6 +789,7 @@ public sealed class DMProcState : ProcState {
             case DMReference.Type.ListIndex:
             case DMReference.Type.Callee:
             case DMReference.Type.Caller:
+            case DMReference.Type.PointerDeref:
                 return new DreamReference(refType, 0);
             case DMReference.Type.Argument:
             case DMReference.Type.Local:
@@ -889,10 +905,112 @@ public sealed class DMProcState : ProcState {
 
                 break;
             }
+            case DMReference.Type.PointerDeref: {
+                var pointer = peek ? Peek() : Pop();
+
+                try {
+                    GetPointer(pointer).Write(this, value);
+                } finally {
+                    if (!peek)
+                        pointer.Dispose();
+                }
+
+                break;
+            }
             default:
                 ThrowCannotAssignReferenceType(reference);
                 break;
         }
+    }
+
+    private static DreamObjectPointer GetPointer(DreamValue value) {
+        if (!value.TryGetValueAsDreamObject<DreamObjectPointer>(out var pointer) || pointer.Deleted)
+            ThrowBadPointer();
+
+        return pointer!;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowBadPointer() {
+        throw new DMException("bad pointer");
+    }
+
+    [MustDisposeResource]
+    public DreamValue CreatePointer(DreamReference reference) {
+        DreamObjectPointer NewPointer() {
+            var pointerType = Proc.ObjectTree.Pointer;
+            if (pointerType == null)
+                throw new DMException("Pointers require the standard library");
+
+            return new DreamObjectPointer(pointerType.ObjectDefinition);
+        }
+
+        DreamObjectPointer pointer;
+        switch (reference.Type) {
+            case DMReference.Type.PointerDeref: {
+                var value = Pop();
+                if (!value.TryGetValueAsDreamObject<DreamObjectPointer>(out var existing) || existing.Deleted) {
+                    value.Dispose();
+                    ThrowBadPointer();
+                }
+
+                return value;
+            }
+            case DMReference.Type.Field: {
+                using var owner = Pop();
+                var fieldName = ResolveString(reference.Value);
+                if (!owner.TryGetValueAsDreamObject(out var ownerObj) || ownerObj == null)
+                    throw new DMException($"Cannot read {owner}.{fieldName}");
+
+                pointer = NewPointer();
+                pointer.PointToField(ownerObj, fieldName);
+                break;
+            }
+            case DMReference.Type.SrcField: {
+                var fieldName = ResolveString(reference.Value);
+                if (Instance == null)
+                    ThrowCannotGetFieldSrcGlobalProc(fieldName);
+
+                pointer = NewPointer();
+                pointer.PointToField(Instance!, fieldName);
+                break;
+            }
+            case DMReference.Type.Global:
+                pointer = NewPointer();
+                pointer.PointToGlobal(reference.Value);
+                break;
+            case DMReference.Type.Argument: {
+                var name = _proc.ArgumentNames is { } argNames && reference.Value < argNames.Count
+                    ? argNames[reference.Value]
+                    : $"arg{reference.Value}";
+
+                pointer = NewPointer();
+                pointer.PointToProcVar(this, reference.Value, name);
+                break;
+            }
+            case DMReference.Type.Local:
+                pointer = NewPointer();
+                pointer.PointToProcVar(this, ArgumentCount + reference.Value, $"local{reference.Value}");
+                break;
+            case DMReference.Type.ListIndex: {
+                GetIndexReferenceValues(reference, out var index, out var indexing);
+
+                try {
+                    pointer = NewPointer();
+                    pointer.PointToListIndex(indexing, index);
+                } finally {
+                    index.Dispose();
+                    indexing.Dispose();
+                }
+
+                break;
+            }
+            default:
+                PopReference(reference);
+                throw new DMException($"Cannot make a pointer to {reference.Type}");
+        }
+
+        return new DreamValue(pointer);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -999,6 +1117,16 @@ public sealed class DMProcState : ProcState {
                     }
                 }
             }
+            case DMReference.Type.PointerDeref: {
+                var pointer = peek ? Peek() : Pop();
+
+                try {
+                    return GetPointer(pointer).Read(this);
+                } finally {
+                    if (!peek)
+                        pointer.Dispose();
+                }
+            }
             default:
                 ThrowCannotGetValueOfReferenceType(reference);
                 return DreamValue.Null;
@@ -1040,6 +1168,7 @@ public sealed class DMProcState : ProcState {
                 // Fallthrough to the below case ends up with more performant generated code
                 goto case DMReference.Type.Field;
             case DMReference.Type.Field:
+            case DMReference.Type.PointerDeref:
                 PopDrop();
                 return;
             default:

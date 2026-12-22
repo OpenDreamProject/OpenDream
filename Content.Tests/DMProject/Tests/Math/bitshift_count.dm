@@ -7,10 +7,11 @@
 	ASSERT((5 << counts[4]) == 10)
 	ASSERT((5 << counts[5]) == 10)
 	ASSERT((5 << counts[6]) == 5)
-	ASSERT((5 << counts[7]) == 0)
+	var/beyond_limit = world.system_type == MS_WINDOWS ? 0 : 5
+	ASSERT((5 << counts[7]) == beyond_limit)
 	ASSERT((5 >> counts[8]) == 0)
 	ASSERT((5 << counts[9]) == 5)
-	ASSERT((5 << counts[10]) == 0)
+	ASSERT((5 << counts[10]) == beyond_limit)
 	var/list/values = list(-160, -1.#INF)
 	ASSERT((values[1] << 3) == 16775936)
 	ASSERT((values[2] << 3) == 8)

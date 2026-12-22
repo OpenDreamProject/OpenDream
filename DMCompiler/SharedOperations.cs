@@ -67,15 +67,6 @@ public static class SharedOperations {
         return RadiansToDegrees((float)Math.Atan2(y, x));
     }
 
-    // BYOND's compiler folds inverse trig without rounding the radians to a float first
-    public static float ArcSinConstant(float x) => (float)(Math.Asin(x) / DegreesToRadians);
-
-    public static float ArcCosConstant(float x) => (float)(Math.Acos(x) / DegreesToRadians);
-
-    public static float ArcTanConstant(float a) => (float)(Math.Atan(a) / DegreesToRadians);
-
-    public static float ArcTanConstant(float x, float y) => (float)(Math.Atan2(y, x) / DegreesToRadians);
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float RadiansToDegrees(float radians) {
         return (float)(radians / DegreesToRadians);
@@ -127,13 +118,15 @@ public static class SharedOperations {
     // False when the result is bits without a shift
     private static bool TryGetShiftCount(float value, float count, out int bits, out int shift) {
         shift = 0;
-        if (float.IsNaN(count) || count >= 4294967296f) {
+        // Windows BYOND zeroes a count of 2^32 or NaN, Linux BYOND only a count above 2^32
+        bool beyondLimit = OperatingSystem.IsWindows() ? !(count < 4294967296f) : count > 4294967296f;
+        if (beyondLimit) {
             bits = 0;
             return false;
         }
 
         bits = BitValue(value);
-        if (count < 1)
+        if (!(count >= 1) || count == 4294967296f)
             return false;
 
         shift = (int)((uint)count & 31);

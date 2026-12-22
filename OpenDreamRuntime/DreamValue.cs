@@ -17,7 +17,7 @@ namespace OpenDreamRuntime;
 
 [JsonConverter(typeof(DreamValueJsonConverter))]
 public struct DreamValue : IDisposable, IEquatable<DreamValue> {
-    // The NaN that arithmetic produces, which BYOND prints as -nan(ind)
+    // The NaN that arithmetic produces, which Windows BYOND prints as -nan(ind)
     private const int DefaultNaNBits = unchecked((int)0xFFC00000);
 
     public enum DreamValueType {
@@ -443,7 +443,7 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
                     if (bits >= 0)
                         return "nan";
 
-                    return bits == DefaultNaNBits ? "-nan(ind)" : "-nan";
+                    return bits == DefaultNaNBits && OperatingSystem.IsWindows() ? "-nan(ind)" : "-nan";
                 }
 
                 return floatValue.ToString("g6", CultureInfo.InvariantCulture);

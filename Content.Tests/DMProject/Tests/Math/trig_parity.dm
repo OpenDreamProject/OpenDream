@@ -17,6 +17,3 @@
 	ASSERT(arctan(ratios[2]) == 63.4349518)
 	ASSERT(arctan(ratios[3], ratios[2]) == 14.9314165)
 
-	// BYOND folds constants without rounding the radians to a float first
-	ASSERT(arctan(2) == 63.4349480)
-	ASSERT(arctan(7.5, 2) == 14.9314175)

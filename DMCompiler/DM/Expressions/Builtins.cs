@@ -817,7 +817,7 @@ internal sealed class ArcSin(Location location, DMExpression expr) : DMExpressio
             x = 0;
         }
 
-        constant = new Number(Location, SharedOperations.ArcSinConstant(x));
+        constant = new Number(Location, SharedOperations.ArcSin(x));
         return true;
     }
 
@@ -852,7 +852,7 @@ internal sealed class ArcCos(Location location, DMExpression expr) : DMExpressio
             x = 0;
         }
 
-        constant = new Number(Location, SharedOperations.ArcCosConstant(x));
+        constant = new Number(Location, SharedOperations.ArcCos(x));
         return true;
     }
 
@@ -882,7 +882,7 @@ internal sealed class ArcTan(Location location, DMExpression expr) : DMExpressio
                 "Invalid value treated as 0, arctan(0) will always be 0");
         }
 
-        constant = new Number(Location, SharedOperations.ArcTanConstant(a));
+        constant = new Number(Location, SharedOperations.ArcTan(a));
         return true;
     }
 
@@ -916,7 +916,7 @@ internal sealed class ArcTan2(Location location, DMExpression xExpr, DMExpressio
             compiler.Emit(WarningCode.FallbackBuiltinArgument, xExpr.Location, "Invalid y value treated as 0");
         }
 
-        constant = new Number(Location, SharedOperations.ArcTanConstant(x, y));
+        constant = new Number(Location, SharedOperations.ArcTan(x, y));
         return true;
     }
 

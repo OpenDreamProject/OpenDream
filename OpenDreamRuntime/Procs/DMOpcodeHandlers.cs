@@ -865,13 +865,15 @@ namespace OpenDreamRuntime.Procs {
             if (first.TryGetValueAsDreamResource(out _) || first.TryGetValueAsDreamObject<DreamObjectIcon>(out _)) {
                 result = IconOperation(state, BlendType.Add, first, second);
             } else if (first.TryGetValueAsDreamObject(out var firstObj)) {
-                if (firstObj != null) {
+                if (firstObj is IDreamList) { // lists are modified in place, never reassigned
                     state.PopReference(reference);
                     return firstObj.OperatorAppend(second);
+                } else if (firstObj != null) {
+                    result = firstObj.OperatorAppendRef(second, state);
+                } else {
+                    result = second;
+                    result.IncRef();
                 }
-
-                result = second;
-                result.IncRef();
             } else if (!second.IsNull) {
                 switch (first.Type) {
                     case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
@@ -1370,11 +1372,17 @@ namespace OpenDreamRuntime.Procs {
             DreamValue result;
             switch (first.Type) {
                 case DreamValue.DreamValueType.DreamObject when !first.IsNull: {
-                    using var opResult = first.MustGetValueAsDreamObject()!.OperatorRemove(second);
+                    var firstObj = first.MustGetValueAsDreamObject()!;
+                    if (firstObj is IDreamList) { // lists are modified in place, never reassigned
+                        using var opResult = firstObj.OperatorRemove(second);
 
-                    state.PopReference(reference);
-                    state.Push(opResult);
-                    return ProcStatus.Continue;
+                        state.PopReference(reference);
+                        state.Push(opResult);
+                        return ProcStatus.Continue;
+                    }
+
+                    result = firstObj.OperatorRemoveRef(second, state);
+                    break;
                 }
                 case DreamValue.DreamValueType.DreamObject when first.IsNull: // null is treated as 0
                 case DreamValue.DreamValueType.Float:
@@ -1390,6 +1398,7 @@ namespace OpenDreamRuntime.Procs {
 
             state.AssignReference(reference, result);
             state.Push(result);
+            result.Dispose();
             return ProcStatus.Continue;
         }
 

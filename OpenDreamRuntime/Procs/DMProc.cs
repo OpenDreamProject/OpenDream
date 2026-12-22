@@ -937,13 +937,7 @@ public sealed class DMProcState : ProcState {
 
     [MustDisposeResource]
     public DreamValue CreatePointer(DreamReference reference) {
-        DreamObjectPointer NewPointer() {
-            var pointerType = Proc.ObjectTree.Pointer;
-            if (pointerType == null)
-                throw new DMException("Pointers require the standard library");
-
-            return new DreamObjectPointer(pointerType.ObjectDefinition);
-        }
+        DreamObjectPointer NewPointer() => new(Proc.ObjectTree.Pointer.ObjectDefinition);
 
         DreamObjectPointer pointer;
         switch (reference.Type) {

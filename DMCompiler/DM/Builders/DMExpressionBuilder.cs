@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DMCompiler.Compiler;
 using Resource = DMCompiler.DM.Expressions.Resource;
 using DMCompiler.Compiler.DM.AST;
@@ -494,10 +495,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
             case DMASTConstantResource constResource: return new Resource(Compiler, constant.Location, constResource.Path);
             case DMASTConstantPath constPath: return BuildPath(constant.Location, constPath.Value.Path);
             case DMASTModifiedType constModifiedPath:
-                Compiler.UnimplementedWarning(constant.Location,
-                    "Using modified types in this way is unimplemented, and will just point to the original type");
-
-                return BuildPath(constant.Location, constModifiedPath.Value.Path);
+                return BuildModifiedType(constModifiedPath);
             case DMASTUpwardPathSearch upwardSearch:
                 BuildExpression(upwardSearch.Path).TryAsConstant(Compiler, out var pathExpr);
                 if (pathExpr is not IConstantPath expr)
@@ -534,6 +532,42 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
         }
 
         return new StringFormat(stringFormat.Location, stringFormat.Value, expressions);
+    }
+
+    private DMExpression BuildModifiedType(DMASTModifiedType modifiedType) {
+        var location = modifiedType.Location;
+        var path = modifiedType.Value.Path;
+        if (modifiedType.VarOverrides is null || modifiedType.VarOverrides.Count == 0)
+            return BuildPath(location, path);
+        if (!ObjectTree.TryGetDMObject(path, out var owner))
+            return UnknownReference(location, $"Type {path} does not exist");
+        if (!ObjectTree.TryGetDMObject(DreamPath.ModifiedType, out var modifiedTypeObject)) {
+            if (!Compiler.Settings.NoStandard)
+                return UnknownReference(location, $"Type {DreamPath.ModifiedType} does not exist");
+
+            Compiler.UnimplementedWarning(location,
+                "Using modified types in this way requires the standard library, and will just point to the original type");
+            return BuildPath(location, path);
+        }
+
+        var overrides = new Dictionary<string, object?>();
+        foreach (var varOverride in modifiedType.VarOverrides) {
+            if (!owner.HasLocalVariable(varOverride.Key))
+                return UnknownIdentifier(location, varOverride.Key);
+
+            var valueExpression = BuildExpression(varOverride.Value);
+            if (!valueExpression.TryAsJsonRepresentation(Compiler, out var jsonValue))
+                return BadExpression(WarningCode.BadExpression, location, "Expected a constant expression");
+
+            overrides[varOverride.Key] = jsonValue;
+        }
+
+        var arguments = new ArgumentList(location, [
+            (null, new ConstantTypeReference(location, owner)),
+            (null, new String(location, JsonSerializer.Serialize(overrides)))
+        ], false);
+
+        return new NewPath(Compiler, location, new ConstantTypeReference(location, modifiedTypeObject), null, arguments);
     }
 
     private DMExpression BuildPath(Location location, DreamPath path) {

@@ -231,6 +231,9 @@ namespace OpenDreamRuntime.Procs {
                 overrides = JsonSerializer.Deserialize<Dictionary<string, object?>>(jsonDict);
             }
 
+            if (val.TryGetValueAsDreamObject<DreamObjectModifiedType>(out var modifiedType) && modifiedType.BaseType is not null)
+                return CreateObjectOfType(state, modifiedType.BaseType, modifiedType.Overrides, argumentInfo);
+
             if (!val.TryGetValueAsType(out var objectType)) {
                 if (val.TryGetValueAsString(out var pathString)) {
                     if (!state.Proc.ObjectTree.TryGetTreeEntry(pathString, out objectType)) {

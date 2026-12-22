@@ -31,6 +31,7 @@ public struct DreamPath {
     public static readonly DreamPath Obj = new("/obj");
     public static readonly DreamPath Mob = new("/mob");
     public static readonly DreamPath Filter = new("/dm_filter");
+    public static readonly DreamPath ModifiedType = new("/__modified_type");
     public static readonly DreamPath Callee = new("/callee");
 
     public enum PathType {

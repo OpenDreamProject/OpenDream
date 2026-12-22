@@ -2224,7 +2224,8 @@ namespace DMCompiler.Compiler.DM {
                         case DMASTConstantInteger integer:
                             return new DMASTConstantInteger(token.Location, -integer.Value);
                         case DMASTConstantFloat constantFloat:
-                            return new DMASTConstantFloat(token.Location, -constantFloat.Value);
+                            // BYOND reads a signed NaN literal such as -1#IND as the positive one
+                            return new DMASTConstantFloat(token.Location, float.IsNaN(constantFloat.Value) ? constantFloat.Value : -constantFloat.Value);
                         default:
                             return new DMASTNegate(token.Location, expression);
                     }

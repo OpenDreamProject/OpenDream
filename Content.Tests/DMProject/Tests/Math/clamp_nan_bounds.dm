@@ -1,0 +1,7 @@
+/proc/RunTest()
+	var/list/values = list(5, 1.#IND, 1, 0.5, -1, -10, 2)
+	ASSERT(clamp(values[1], values[2], values[3]) == 5)
+	ASSERT(clamp(values[6], values[2], values[7]) == -10)
+	ASSERT(clamp(values[4], values[5], values[2]) == -1)
+	ASSERT(clamp(values[1], values[3], values[2]) == 1)
+	ASSERT(clamp(values[6], values[7], values[2]) == 2)

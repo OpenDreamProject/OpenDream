@@ -1,0 +1,7 @@
+/proc/RunTest()
+	var/list/values = list(1.#INF, -1.#INF, -16777216, -1234567, 16777216)
+	ASSERT(num2text(values[1]) == "inf")
+	ASSERT(num2text(values[2], 9) == "-inf")
+	ASSERT("[values[3]]" == "-16777216")
+	ASSERT("[values[4]]" == "-1234567")
+	ASSERT("[values[5]]" == "16777216")

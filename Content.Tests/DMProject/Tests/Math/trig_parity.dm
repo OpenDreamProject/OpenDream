@@ -1,0 +1,22 @@
+/proc/RunTest()
+	var/list/angles = list(180, 360, -180, 90, 270, 30, 60, 2)
+	ASSERT(sin(angles[1]) == 0)
+	ASSERT(sin(angles[2]) == 0)
+	ASSERT(sin(angles[3]) == 0)
+	ASSERT(cos(angles[4]) == 0)
+	ASSERT(cos(angles[5]) == 0)
+	ASSERT(tan(angles[1]) == 0)
+	ASSERT(tan(angles[4]) == 1.#INF)
+	ASSERT(tan(angles[5]) == -1.#INF)
+	ASSERT(sin(angles[6]) == 0.5)
+	ASSERT(cos(angles[7]) == 0.5)
+
+	var/list/ratios = list(0.5, 2, 7.5)
+	ASSERT(arcsin(ratios[1]) == 30)
+	ASSERT(arccos(ratios[1]) == 60)
+	ASSERT(arctan(ratios[2]) == 63.4349518)
+	ASSERT(arctan(ratios[3], ratios[2]) == 14.9314165)
+
+	// BYOND folds constants without rounding the radians to a float first
+	ASSERT(arctan(2) == 63.4349480)
+	ASSERT(arctan(7.5, 2) == 14.9314175)

@@ -1,0 +1,10 @@
+/proc/RunTest()
+	var/list/values = list(0, 1.#INF, 1.#IND)
+	var/computed = values[1] * values[2]
+	ASSERT("[computed]" == "-nan(ind)")
+	ASSERT("[-computed]" == "nan")
+	ASSERT("[computed * -1]" == "-nan(ind)")
+	ASSERT("[abs(computed)]" == "nan")
+	ASSERT("[values[3]]" == "nan")
+	ASSERT("[-values[3]]" == "-nan")
+	ASSERT("[values[3] + 1]" == "nan")

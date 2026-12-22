@@ -120,19 +120,16 @@ public sealed partial class ServerAppearanceSystem : SharedAppearanceSystem {
 
     public ImmutableAppearance AddAppearance(MutableAppearance appearance, bool registerAppearance = true)
     {
-        lock (_lock)
-        {
+        lock (_lock) {
             var alternateLookup = _appearanceLookup.GetAlternateLookup<MutableAppearance>();
             if (alternateLookup.TryGetValue(appearance, out var weakReference) &&
-                weakReference.TryGetTarget(out var originalImmutable))
-            {
+                weakReference.TryGetTarget(out var originalImmutable)) {
                 return originalImmutable;
             }
 
             ImmutableAppearance immutableAppearance = new(appearance, this);
 
-            if (registerAppearance)
-            {
+            if (registerAppearance) {
                 RegisterAppearance(immutableAppearance);
             }
 
@@ -230,24 +227,21 @@ internal sealed class ProxyWeakRef: IEquatable<ProxyWeakRef> {
 
 internal sealed class ProxyWeakRefComparer :
     IEqualityComparer<ProxyWeakRef>,
-    IAlternateEqualityComparer<MutableAppearance, ProxyWeakRef>
-{
+    IAlternateEqualityComparer<MutableAppearance, ProxyWeakRef> {
     public static readonly ProxyWeakRefComparer Instance = new();
 
     public bool Equals(ProxyWeakRef? x, ProxyWeakRef? y) => x is not null && x.Equals(y);
 
     public int GetHashCode(ProxyWeakRef obj) => obj.GetHashCode();
 
-    public bool Equals(MutableAppearance alternate, ProxyWeakRef other)
-    {
+    public bool Equals(MutableAppearance alternate, ProxyWeakRef other) {
         if (other.TryGetTarget(out var target))
             return target.Equals(alternate);
 
         return false;
     }
 
-    public int GetHashCode(MutableAppearance alternate)
-    {
+    public int GetHashCode(MutableAppearance alternate) {
         // Must return the exact same hash code as ImmutableAppearance.GetHashCode()
         return alternate.GetHashCode();
     }

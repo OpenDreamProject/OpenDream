@@ -865,7 +865,7 @@ namespace OpenDreamRuntime.Procs {
             if (first.TryGetValueAsDreamResource(out _) || first.TryGetValueAsDreamObject<DreamObjectIcon>(out _)) {
                 result = IconOperation(state, BlendType.Add, first, second);
             } else if (first.TryGetValueAsDreamObject(out var firstObj)) {
-                if (firstObj is IDreamList) { // lists are modified in place, never reassigned
+                if (firstObj is IDreamList) { // always += lists in place
                     state.PopReference(reference);
                     return firstObj.OperatorAppend(second);
                 } else if (firstObj != null) {
@@ -1373,7 +1373,7 @@ namespace OpenDreamRuntime.Procs {
             switch (first.Type) {
                 case DreamValue.DreamValueType.DreamObject when !first.IsNull: {
                     var firstObj = first.MustGetValueAsDreamObject()!;
-                    if (firstObj is IDreamList) { // lists are modified in place, never reassigned
+                    if (firstObj is IDreamList) { // always -= lists in place
                         using var opResult = firstObj.OperatorRemove(second);
 
                         state.PopReference(reference);

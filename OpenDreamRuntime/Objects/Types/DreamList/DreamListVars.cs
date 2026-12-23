@@ -5,6 +5,8 @@ namespace OpenDreamRuntime.Objects.Types;
 /// <summary>
 /// The list type for /datum/var/vars.
 /// </summary>
+/// <param name="listDef"></param>
+/// <param name="dreamObject"></param>
 internal sealed class DreamListVars(DreamObjectDefinition listDef, DreamObject dreamObject) : DreamList(listDef) {
     public readonly DreamObject DreamObject = dreamObject;
 

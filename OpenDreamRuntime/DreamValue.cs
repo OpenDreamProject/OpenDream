@@ -148,7 +148,6 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
 
         Unsafe.As<DreamObject>(_refValue).IncRef();
     }
-
     /// <summary>
     /// Decrements the reference count of the DreamObject. DreamValue.Null is a no-op.
     /// </summary>

@@ -118,8 +118,7 @@ public sealed partial class ServerAppearanceSystem : SharedAppearanceSystem {
         _appearanceSendQueue.Add(immutableAppearance);
     }
 
-    public ImmutableAppearance AddAppearance(MutableAppearance appearance, bool registerAppearance = true)
-    {
+    public ImmutableAppearance AddAppearance(MutableAppearance appearance, bool registerAppearance = true) {
         lock (_lock) {
             var alternateLookup = _appearanceLookup.GetAlternateLookup<MutableAppearance>();
             if (alternateLookup.TryGetValue(appearance, out var weakReference) &&

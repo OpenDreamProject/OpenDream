@@ -1,0 +1,15 @@
+#include "map.dmm"
+
+/turf/bench/floor
+
+/turf/bench/wall
+	density = 1
+	opacity = 1
+
+/area/bench/west
+
+/area/bench/east
+
+/obj/bench/item
+
+/mob/bench/dummy

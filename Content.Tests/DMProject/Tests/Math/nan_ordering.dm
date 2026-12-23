@@ -1,0 +1,12 @@
+/proc/RunTest()
+	var/nan = 1.#IND
+	ASSERT(sign(nan) == 0)
+	ASSERT(min(nan, 1) == 1)
+	ASSERT(isnan(min(1, nan)))
+	ASSERT(min(1, nan, 0) == 0)
+	ASSERT(max(nan, 1) == 1)
+	ASSERT(isnan(max(1, nan)))
+	ASSERT(max(1, nan, 2) == 2)
+	ASSERT(clamp(5, nan, 1) == 5)
+	ASSERT(clamp(5, 1, nan) == 1)
+	ASSERT(isnan(clamp(nan, 1, 2)))

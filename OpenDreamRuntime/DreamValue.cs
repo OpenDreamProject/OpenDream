@@ -17,6 +17,9 @@ namespace OpenDreamRuntime;
 
 [JsonConverter(typeof(DreamValueJsonConverter))]
 public struct DreamValue : IDisposable, IEquatable<DreamValue> {
+    // The NaN that arithmetic produces, which Windows BYOND prints as -nan(ind)
+    private const int DefaultNaNBits = unchecked((int)0xFFC00000);
+
     public enum DreamValueType {
         // @formatter:off
         String        = 1,
@@ -426,16 +429,22 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
                     return str;
                 }
 
-                if (floatValue > 16777216f) {
+                if (MathF.Abs(floatValue) > 16777216f) {
                     return floatValue.ToString("g6", CultureInfo.InvariantCulture);
                 }
 
                 // ReSharper disable once CompareOfFloatsByEqualityOperator
-                if (floatValue >= 1000000 && ((int)floatValue == floatValue)) {
+                if (MathF.Abs(floatValue) >= 1000000 && ((int)floatValue == floatValue)) {
                     return floatValue.ToString("g8", CultureInfo.InvariantCulture);
                 }
 
-                if (float.IsNaN(floatValue)) return "nan";
+                if (float.IsNaN(floatValue)) {
+                    int bits = BitConverter.SingleToInt32Bits(floatValue);
+                    if (bits >= 0)
+                        return "nan";
+
+                    return bits == DefaultNaNBits && OperatingSystem.IsWindows() ? "-nan(ind)" : "-nan";
+                }
 
                 return floatValue.ToString("g6", CultureInfo.InvariantCulture);
 

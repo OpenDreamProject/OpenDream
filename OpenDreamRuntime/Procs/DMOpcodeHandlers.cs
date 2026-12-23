@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -925,7 +926,7 @@ namespace OpenDreamRuntime.Procs {
             using var first = state.Pop();
 
             if(first.Type == DreamValue.DreamValueType.Float && (second.Type == DreamValue.DreamValueType.Float || second.IsNull)) {
-                state.Push(new((int)first.UnsafeGetValueAsFloat() & (int)second.UnsafeGetValueAsFloat()));
+                state.Push(new(SharedOperations.BitValue(first.UnsafeGetValueAsFloat()) & SharedOperations.BitValue(second.UnsafeGetValueAsFloat())));
             } else if(first.IsNull) { // null just ignores the right hand
                 state.Push(new(0));
             } else if (first.TryGetValueAsDreamObject<DreamObject>(out var dreamObject)) {
@@ -940,8 +941,8 @@ namespace OpenDreamRuntime.Procs {
         public static ProcStatus BitNot(DMProcState state) {
             using var input = state.Pop();
 
-            if (input.TryGetValueAsInteger(out var value)) {
-                state.Push(new DreamValue((~value) & 0xFFFFFF));
+            if (input.TryGetValueAsFloat(out var value)) {
+                state.Push(new DreamValue(~SharedOperations.BitValue(value) & 0xFFFFFF));
             } else if (input.TryGetValueAsDreamObject(out var obj) && obj != null) {
                 state.Push(obj.OperatorNot(state));
             } else {
@@ -968,13 +969,13 @@ namespace OpenDreamRuntime.Procs {
             } else if (!second.IsNull) {                                      // Non-Object | y
                 switch (first.Type) {
                     case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                        state.Push(new DreamValue(first.MustGetValueAsInteger() | second.MustGetValueAsInteger()));
+                        state.Push(new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat()) | SharedOperations.BitValue(second.MustGetValueAsFloat())));
                         break;
                     default:
                         throw new DMException("Invalid or operation on " + first + " and " + second);
                 }
-            } else if (first.TryGetValueAsInteger(out int firstInt)) {
-                state.Push(new DreamValue(firstInt));
+            } else if (first.TryGetValueAsFloat(out var firstFloat)) {
+                state.Push(new DreamValue(firstFloat));
             } else {
                 throw new DMException("Invalid or operation on " + first + " and " + second);
             }
@@ -991,10 +992,10 @@ namespace OpenDreamRuntime.Procs {
                     state.Push(new DreamValue(0));
                     break;
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    state.Push(new DreamValue(SharedOperations.BitShiftLeft(first.MustGetValueAsInteger(), second.MustGetValueAsInteger())));
+                    state.Push(new DreamValue(SharedOperations.BitShiftLeft(first.MustGetValueAsFloat(), second.MustGetValueAsFloat())));
                     break;
                 case DreamValue.DreamValueType.Float when second.IsNull:
-                    state.Push(new DreamValue(first.MustGetValueAsInteger()));
+                    state.Push(new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat())));
                     break;
                 default:
                     throw new DMException($"Invalid bit shift left operation on {first} and {second}");
@@ -1014,10 +1015,10 @@ namespace OpenDreamRuntime.Procs {
                     result = new DreamValue(0);
                     break;
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    result = new DreamValue(SharedOperations.BitShiftLeft(first.MustGetValueAsInteger(), second.MustGetValueAsInteger()));
+                    result = new DreamValue(SharedOperations.BitShiftLeft(first.MustGetValueAsFloat(), second.MustGetValueAsFloat()));
                     break;
                 case DreamValue.DreamValueType.Float when second.IsNull:
-                    result = new DreamValue(first.MustGetValueAsInteger());
+                    result = new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat()));
                     break;
                 default:
                     throw new DMException($"Invalid bit shift left operation on {first} and {second}");
@@ -1037,10 +1038,10 @@ namespace OpenDreamRuntime.Procs {
                     state.Push(new DreamValue(0));
                     break;
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    state.Push(new DreamValue(SharedOperations.BitShiftRight(first.MustGetValueAsInteger(), second.MustGetValueAsInteger())));
+                    state.Push(new DreamValue(SharedOperations.BitShiftRight(first.MustGetValueAsFloat(), second.MustGetValueAsFloat())));
                     break;
                 case DreamValue.DreamValueType.Float when second.IsNull:
-                    state.Push(new DreamValue(first.MustGetValueAsInteger()));
+                    state.Push(new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat())));
                     break;
                 default:
                     throw new DMException($"Invalid bit shift right operation on {first} and {second}");
@@ -1060,10 +1061,10 @@ namespace OpenDreamRuntime.Procs {
                     result = new DreamValue(0);
                     break;
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    result = new DreamValue(SharedOperations.BitShiftRight(first.MustGetValueAsInteger(), second.MustGetValueAsInteger()));
+                    result = new DreamValue(SharedOperations.BitShiftRight(first.MustGetValueAsFloat(), second.MustGetValueAsFloat()));
                     break;
                 case DreamValue.DreamValueType.Float when second.IsNull:
-                    result = new DreamValue(first.MustGetValueAsInteger());
+                    result = new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat()));
                     break;
                 default:
                     throw new DMException($"Invalid bit shift right operation on {first} and {second}");
@@ -1156,8 +1157,8 @@ namespace OpenDreamRuntime.Procs {
                     result = second;
                 }
             } else if (!second.IsNull) {
-                if (first.TryGetValueAsInteger(out var firstInt) && second.TryGetValueAsInteger(out var secondInt)) {
-                    result = new DreamValue(firstInt | secondInt);
+                if (first.TryGetValueAsFloat(out var firstFloat) && second.TryGetValueAsFloat(out var secondFloat)) {
+                    result = new DreamValue(SharedOperations.BitValue(firstFloat) | SharedOperations.BitValue(secondFloat));
                 } else if (first.IsNull) {
                     result = second;
                 } else {
@@ -1245,7 +1246,7 @@ namespace OpenDreamRuntime.Procs {
                     result = new DreamValue(0);
                     break;
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    result = new DreamValue(first.MustGetValueAsInteger() & second.MustGetValueAsInteger());
+                    result = new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat()) & SharedOperations.BitValue(second.MustGetValueAsFloat()));
                     break;
                 case DreamValue.DreamValueType.Float when second.IsNull:
                     result = new DreamValue(0);
@@ -1358,7 +1359,10 @@ namespace OpenDreamRuntime.Procs {
 
             var floatSecond = second.UnsafeGetValueAsFloat(); // Non-numbers treated as 0 here
 
-            state.Push(new DreamValue(MathF.Pow(floatFirst, floatSecond)));
+            if (!SharedOperations.TryPower(floatFirst, floatSecond, out var power))
+                throw new DMException($"illegal: pow({FormatFixed(floatFirst)},{FormatFixed(floatSecond)})");
+
+            state.Push(new DreamValue(power));
             return ProcStatus.Continue;
         }
 
@@ -1855,6 +1859,9 @@ namespace OpenDreamRuntime.Procs {
 
         public static ProcStatus Sqrt(DMProcState state) {
             float a = state.UnsafePopAsFloat();
+            if (a < 0)
+                throw new DMException($"illegal: sqrt({FormatFixed(a)})");
+
             float result = SharedOperations.Sqrt(a);
 
             state.Push(new DreamValue(result));
@@ -1865,7 +1872,7 @@ namespace OpenDreamRuntime.Procs {
             float baseValue = state.UnsafePopAsFloat();
             float value = state.UnsafePopAsFloat();
 
-            if (value <= 0 || float.IsNaN(value) || baseValue <= 0 || baseValue.Equals(1f) || float.IsNaN(baseValue))
+            if (value <= 0 || baseValue <= 0 || baseValue.Equals(1f))
                 throw new Exception($"log({baseValue},{value}) is not computable");
 
             float result = SharedOperations.Log(value, baseValue);
@@ -1878,7 +1885,7 @@ namespace OpenDreamRuntime.Procs {
             float y = state.UnsafePopAsFloat();
             float result = SharedOperations.Log(y);
 
-            if (y <= 0 || float.IsNaN(y))
+            if (y <= 0)
                 throw new Exception($"log({y}) is not computable");
 
             state.Push(new DreamValue(result));
@@ -3002,13 +3009,13 @@ namespace OpenDreamRuntime.Procs {
 
             switch (first.Type) {
                 case DreamValue.DreamValueType.Float when second.Type == DreamValue.DreamValueType.Float:
-                    return new DreamValue(first.MustGetValueAsInteger() ^ second.MustGetValueAsInteger());
+                    return new DreamValue(SharedOperations.BitValue(first.MustGetValueAsFloat()) ^ SharedOperations.BitValue(second.MustGetValueAsFloat()));
                 case DreamValue.DreamValueType.DreamObject when first.IsNull && second.IsNull:
                     return DreamValue.Null;
                 case DreamValue.DreamValueType.DreamObject when first.IsNull && second.Type == DreamValue.DreamValueType.Float:
-                    return new DreamValue(second.MustGetValueAsInteger());
+                    return new DreamValue(second.MustGetValueAsFloat());
                 case DreamValue.DreamValueType.Float when second.IsNull:
-                    return new DreamValue(first.MustGetValueAsInteger());
+                    return new DreamValue(first.MustGetValueAsFloat());
                 default:
                     throw new DMException($"Invalid xor operation on {first} and {second}");
             }
@@ -3053,11 +3060,19 @@ namespace OpenDreamRuntime.Procs {
             }
         }
 
+        private static string FormatFixed(float value) {
+            if (float.IsInfinity(value))
+                return value > 0 ? "inf" : "-inf";
+
+            return value.ToString("F6", CultureInfo.InvariantCulture);
+        }
+
         private static DreamValue ModulusValues(DreamValue first, DreamValue second) {
-            if (first.TryGetValueAsInteger(out var firstInt) || first.IsNull) {
-                if (second.TryGetValueAsInteger(out var secondInt)) {
-                    return new DreamValue(firstInt % secondInt);
-                }
+            if ((first.TryGetValueAsFloat(out var firstFloat) || first.IsNull) && second.TryGetValueAsFloat(out var secondFloat)) {
+                if (!SharedOperations.TryModulus(firstFloat, secondFloat, out var remainder))
+                    throw new DMException("Division by zero");
+
+                return new DreamValue(remainder);
             }
 
             throw new DMException($"Invalid modulus operation on {first} and {second}");
@@ -3065,11 +3080,10 @@ namespace OpenDreamRuntime.Procs {
 
         private static DreamValue ModulusModulusValues(DreamValue first, DreamValue second) {
             if (first.TryGetValueAsFloat(out var firstFloat) && second.TryGetValueAsFloat(out var secondFloat)) {
-                // BYOND docs say that A %% B is equivalent to B * fract(A/B)
-                // BREAKING CHANGE: The floating point precision is slightly different between OD and BYOND, giving slightly different values
-                var fraction = firstFloat / secondFloat;
-                fraction -= MathF.Truncate(fraction);
-                return new DreamValue(fraction * secondFloat);
+                if (secondFloat == 0)
+                    throw new DMException("Division by zero");
+
+                return new DreamValue(firstFloat % secondFloat);
             }
 
             throw new DMException("Invalid modulusmodulus operation on " + first + " and " + second);

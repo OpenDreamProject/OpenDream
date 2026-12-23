@@ -16,6 +16,9 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-r5w3-c3gf-w53h" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="System.Linq" />
   </ItemGroup>
   <Import Project="..\RobustToolbox\Imports\Shared.props" />

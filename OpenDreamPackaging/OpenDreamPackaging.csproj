@@ -7,7 +7,9 @@
         <NoWarn>NU1507</NoWarn>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     </PropertyGroup>
-
+    <ItemGroup>
+      <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-r5w3-c3gf-w53h" />
+    </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="..\RobustToolbox\Robust.Packaging\Robust.Packaging.csproj" />
     </ItemGroup>

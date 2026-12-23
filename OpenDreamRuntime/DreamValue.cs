@@ -302,6 +302,10 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
         return false;
     }
 
+    public readonly bool TryGetValueAsDantomList([NotNullWhen(true)] out DantomList? list) {
+        return TryGetValueAsDreamObject(out list);
+    }
+
     public readonly bool TryGetValueAsDreamList([NotNullWhen(true)] out DreamList? list) {
         return TryGetValueAsDreamObject(out list);
     }
@@ -313,25 +317,6 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
         }
 
         return dl;
-    }
-
-    // TODO: Replace GetValueAsDreamList with GetValueAsIDreamList if possible. IDreamList isn't complete enough yet.
-    public readonly bool TryGetValueAsIDreamList([NotNullWhen(true)] out IDreamList? list) {
-        if (_refValue is IDreamList idl) {
-            list = idl;
-            return true;
-        }
-
-        list = null;
-        return false;
-    }
-
-    public IDreamList MustGetValueAsIDreamList() {
-        if (_refValue is IDreamList idl)
-            return idl;
-
-        ThrowInvalidCastList();
-        return null!;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -442,17 +427,17 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
                 }
 
                 if (floatValue > 16777216f) {
-                    return floatValue.ToString("g6");
+                    return floatValue.ToString("g6", CultureInfo.InvariantCulture);
                 }
 
                 // ReSharper disable once CompareOfFloatsByEqualityOperator
                 if (floatValue >= 1000000 && ((int)floatValue == floatValue)) {
-                    return floatValue.ToString("g8");
+                    return floatValue.ToString("g8", CultureInfo.InvariantCulture);
                 }
 
                 if (float.IsNaN(floatValue)) return "nan";
 
-                return floatValue.ToString("g6");
+                return floatValue.ToString("g6", CultureInfo.InvariantCulture);
 
             case DreamValueType.DreamResource:
                 var rsc = MustGetValueAsDreamResource();

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Linq;
 using OpenDreamRuntime.Procs;
 
@@ -53,17 +54,17 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
             var components = vectorStr.Split(',', 'x');
 
             if (components.Length is 2 or 3) {
-                X = float.Parse(components[0]);
-                Y = float.Parse(components[1]);
+                X = float.Parse(components[0], CultureInfo.InvariantCulture);
+                Y = float.Parse(components[1], CultureInfo.InvariantCulture);
                 if (components.Length == 3) {
                     Is3D = true;
-                    Z = float.Parse(components[2]);
+                    Z = float.Parse(components[2], CultureInfo.InvariantCulture);
                 }
 
                 return;
             }
         } else if (arg1.TryGetValueAsDreamList(out var vectorList)) { // list(X, Y) or list(X, Y, Z)
-            var components = vectorList.GetKeys();
+            var components = vectorList.CopyKeys();
 
             if (components.Count is 2 or 3 && components.All(v => v.Type == DreamValue.DreamValueType.Float)) {
                 X = components[0].UnsafeGetValueAsFloat();
@@ -86,6 +87,21 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
 
         // TODO: Allow pixloc as an arg
         throw new DMException($"Bad vector arguments {args.ToString()}");
+    }
+
+    internal DreamObjectVector Lerp(DreamObjectVector other, float factor) {
+        return new DreamObjectVector(ObjectDefinition) {
+            X = LerpComponent(X, other.X, factor),
+            Y = LerpComponent(Y, other.Y, factor),
+            Is3D = Is3D || other.Is3D,
+            Z = LerpComponent(Z, other.Z, factor)
+        };
+
+        static double LerpComponent(double a, double b, float factor) => factor switch {
+            0 => a,
+            1 => b,
+            _ => a + (b - a) * factor
+        };
     }
 
     #region Operators
@@ -363,7 +379,7 @@ public sealed class DreamObjectVector(DreamObjectDefinition definition) : DreamO
     }
 
     public override string ToString() {
-        return Is3D ? $"vector({X},{Y},{Z})" : $"vector({X},{Y})";
+        return Is3D ? string.Create(CultureInfo.InvariantCulture, $"vector({X},{Y},{Z})") : string.Create(CultureInfo.InvariantCulture, $"vector({X},{Y})");
     }
 
     // TODO: Operators, supports indexing and "most math"

@@ -51,6 +51,14 @@ namespace OpenDreamRuntime.Procs {
             return ProcStatus.Continue;
         }
 
+        public static ProcStatus CreatePointer(DMProcState state) {
+            var reference = state.ReadReference();
+            using var pointer = state.CreatePointer(reference);
+
+            state.Push(pointer);
+            return ProcStatus.Continue;
+        }
+
         public static ProcStatus CreateList(DMProcState state) {
             int size = state.ReadInt();
             var list = state.Proc.ObjectTree.CreateList(size);

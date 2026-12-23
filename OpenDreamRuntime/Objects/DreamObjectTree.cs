@@ -55,6 +55,7 @@ public sealed partial class DreamObjectTree {
     public TreeEntry Mob { get; private set; } = default!;
     public TreeEntry Generator { get; private set; } = default!;
     public TreeEntry Particles { get; private set; } = default!;
+    public TreeEntry Pointer { get; private set; } = default!;
 
     private FrozenDictionary<string, TreeEntry> _pathToType = FrozenDictionary<string, TreeEntry>.Empty;
     private FrozenDictionary<string, int> _globalProcIds = FrozenDictionary<string, int>.Empty;
@@ -195,6 +196,8 @@ public sealed partial class DreamObjectTree {
             return new DreamObjectVector(type.ObjectDefinition);
         if (type.ObjectDefinition.IsSubtypeOf(Generator))
             return new DreamObjectGenerator(type.ObjectDefinition);
+        if (type == Pointer)
+            return new DreamObjectPointer(type.ObjectDefinition);
 
         return new DreamObject(type.ObjectDefinition);
     }
@@ -356,6 +359,7 @@ public sealed partial class DreamObjectTree {
         Mob = GetTreeEntry("/mob");
         Particles = GetTreeEntry("/particles");
         Generator = GetTreeEntry("/generator");
+        Pointer = GetTreeEntry("/__pointer");
 
         // Load procs first so types can set their init proc's super proc
         LoadProcsFromJson(procs, globalProcs);

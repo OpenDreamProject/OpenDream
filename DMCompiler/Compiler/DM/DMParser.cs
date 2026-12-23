@@ -773,14 +773,16 @@ namespace DMCompiler.Compiler.DM {
                                     return new DMASTProcStatementBrowseResource(loc, leftShift.LHS, file, filepath);
                                 }
                                 case "output": {
-                                    if (procCall.Parameters.Length != 2) {
+                                    if (procCall.Parameters.Length is not 1 and not 2) {
                                         Emit(WarningCode.InvalidArgumentCount, procCall.Location,
-                                            "output() requires 2 parameters");
+                                            "output() requires 1 or 2 parameters");
                                         return new DMASTInvalidProcStatement(procCall.Location);
                                     }
 
                                     DMASTExpression msg = procCall.Parameters[0].Value;
-                                    DMASTExpression control = procCall.Parameters[1].Value;
+                                    DMASTExpression control = procCall.Parameters.Length == 2
+                                        ? procCall.Parameters[1].Value
+                                        : new DMASTConstantNull(loc);
                                     return new DMASTProcStatementOutputControl(loc, leftShift.LHS, msg, control);
                                 }
                                 case "link": {

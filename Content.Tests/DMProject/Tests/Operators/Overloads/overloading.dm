@@ -172,8 +172,8 @@
 		// VALIDATE_OP(operator, operator >> "B", "A>>B")
 
 	/* Assignments should fallback to the original proc */
-		// VALIDATE_OP(operator, operator += "B", "A+B")
-		// VALIDATE_OP(operator, operator -= "B", "A-B")
+		VALIDATE_OP(operator, operator += "B", "A+B")
+		VALIDATE_OP(operator, operator -= "B", "A-B")
 		VALIDATE_OP(operator, operator *= "B", "A*B")
 		VALIDATE_OP(operator, operator /= "B", "A/B")
 		// VALIDATE_OP(operator, operator %= "B", "A%B")
@@ -201,8 +201,8 @@
 
 	do /* Mutators */
 		var/mutator/operator = new("A")
-		// VALIDATE_OP(operator, operator += "B", "A+=B")
-		// VALIDATE_OP(operator, operator -= "B", "A-=B")
+		VALIDATE_OP(operator, operator += "B", "A+=B")
+		VALIDATE_OP(operator, operator -= "B", "A-=B")
 		VALIDATE_OP(operator, operator *= "B", "A*=B")
 		VALIDATE_OP(operator, operator /= "B", "A/=B")
 		// VALIDATE_OP(operator, operator %= "B", "A%=B")

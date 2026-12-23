@@ -14,14 +14,15 @@ public sealed class MsgUpdateClientInfo : NetMessage {
     public int IconSize;
     public ViewRange View;
     public int CursorResource;
-
     public bool ShowPopupMenus;
+    public MouseEvents ClientMouseEvents;
 
     public override void ReadFromBuffer(NetIncomingMessage buffer, IRobustSerializer serializer) {
         IconSize = buffer.ReadInt32();
         View = new(buffer.ReadInt32(), buffer.ReadInt32());
         ShowPopupMenus = buffer.ReadBoolean();
         CursorResource = buffer.ReadInt32();
+        ClientMouseEvents = (MouseEvents)buffer.ReadUInt16();
     }
 
     public override void WriteToBuffer(NetOutgoingMessage buffer, IRobustSerializer serializer) {
@@ -30,5 +31,6 @@ public sealed class MsgUpdateClientInfo : NetMessage {
         buffer.Write(View.Height);
         buffer.Write(ShowPopupMenus);
         buffer.Write(CursorResource);
+        buffer.Write((ushort)ClientMouseEvents);
     }
 }

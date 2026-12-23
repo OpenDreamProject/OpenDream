@@ -9,6 +9,7 @@ using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Input;
+using Robust.Shared.Map;
 
 namespace OpenDreamClient.Interface.Controls;
 
@@ -21,7 +22,13 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
 
     private ControlDescriptorMap MapDescriptor => (ControlDescriptorMap)ElementDescriptor;
 
-    private ClientObjectReference? _atomUnderMouse;
+    private ClientObjectReference? _lastAtomUnderMouse;
+    private ClientObjectReference? _lastAtomEnteredUnderMouse;
+    private Vector2i? _lastUnderMouseIconPos;
+    private ScreenCoordinates _lastUnderMouseGlobalPos;
+    private bool _leftPressed;
+    private bool _middlePressed;
+    private bool _rightPressed;
 
     protected override void UpdateElementDescriptor() {
         base.UpdateElementDescriptor();
@@ -64,6 +71,7 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
         Viewport.OnKeyBindDown += OnViewportKeyBindEvent;
         Viewport.OnKeyBindUp += OnViewportKeyBindEvent;
         Viewport.OnMouseMove += OnViewportMouseMoveEvent;
+        Viewport.OnMouseEntered += OnViewportMouseEnteredEvent;
         Viewport.OnMouseExited += OnViewportMouseExitedEvent;
         Viewport.OnVisibilityChanged += (args) => {
             if (args.Visible) {
@@ -86,10 +94,17 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
     private void OnViewportKeyBindEvent(GUIBoundKeyEventArgs e) {
         if (e.Function == EngineKeyFunctions.Use || e.Function == EngineKeyFunctions.TextCursorSelect ||
             e.Function == EngineKeyFunctions.UIRightClick || e.Function == OpenDreamKeyFunctions.MouseMiddle) {
-            _entitySystemManager.Resolve(ref _mouseInput);
+            _leftPressed = e.Function == EngineKeyFunctions.Use && e.State == BoundKeyState.Down;
+            _rightPressed = e.Function == EngineKeyFunctions.UIRightClick && e.State == BoundKeyState.Down;
+            _middlePressed = e.Function == OpenDreamKeyFunctions.MouseMiddle && e.State == BoundKeyState.Down;
 
-            if (_mouseInput.HandleViewportEvent(Viewport, e, ControlDescriptor)) {
+            if (_mouseInput?.HandleViewportEvent(Viewport, e, ControlDescriptor, Window) ?? false)
                 e.Handle();
+
+            if (!_leftPressed && !_rightPressed && !_middlePressed) {
+                // We want entered to maybe happen now
+                var underMouse = _mouseInput?.GetAtomUnderMouse(Viewport, e.RelativePixelPosition, _lastUnderMouseGlobalPos);
+                UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, _lastUnderMouseGlobalPos, underMouse?.IconPosition ?? Vector2i.Zero);
             }
         }
     }
@@ -99,11 +114,15 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
             return;
 
         var underMouse = _mouseInput.GetAtomUnderMouse(Viewport, e.RelativePixelPosition, e.GlobalPixelPosition);
-        UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, underMouse?.IconPosition ?? Vector2i.Zero);
+        UpdateAtomUnderMouse(underMouse?.Atom, e.RelativePixelPosition, e.GlobalPixelPosition, underMouse?.IconPosition ?? Vector2i.Zero);
+    }
+
+    private void OnViewportMouseEnteredEvent(GUIMouseHoverEventArgs e) {
+        _entitySystemManager.Resolve(ref _mouseInput);
     }
 
     private void OnViewportMouseExitedEvent(GUIMouseHoverEventArgs e) {
-        UpdateAtomUnderMouse(null, Vector2.Zero, Vector2i.Zero);
+        UpdateAtomUnderMouse(null, Vector2.Zero, ScreenCoordinates.Invalid, Vector2i.Zero);
     }
 
     public void OnShowEvent() {
@@ -137,21 +156,33 @@ public sealed partial class ControlMap(ControlDescriptor controlDescriptor, Cont
         }
     }
 
-    private void UpdateAtomUnderMouse(ClientObjectReference? atom, Vector2 relativePos, Vector2i iconPos) {
-        if (!_atomUnderMouse.Equals(atom)) {
+    private void UpdateAtomUnderMouse(ClientObjectReference? atom, Vector2 relativePos, ScreenCoordinates globalPos, Vector2i iconPos) {
+        bool anyPressed = _leftPressed || _middlePressed || _rightPressed;
+
+        if (!_lastAtomEnteredUnderMouse.Equals(atom)) {
             _entitySystemManager.Resolve(ref _appearanceSystem);
             var name = (atom != null) ? _appearanceSystem.GetNameUnformatted(atom.Value) : string.Empty;
             Window?.SetStatus(name);
-
-            if (_atomUnderMouse != null)
-                _mouseInput?.HandleAtomMouseExited(Viewport, _atomUnderMouse.Value);
-            if (atom != null) {
-                _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos);
+            if (_lastAtomEnteredUnderMouse != null) {
+                _mouseInput?.HandleAtomMouseExited(Viewport, _lastAtomEnteredUnderMouse.Value, anyPressed, ControlDescriptor, Window);
+                _lastAtomEnteredUnderMouse = null;
             }
-        } else if (atom.HasValue) {
-            _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos);
+            if (atom != null) {
+                _mouseInput?.HandleAtomMouseEntered(Viewport, relativePos, atom.Value, iconPos, anyPressed, ControlDescriptor, Window);
+                if (!anyPressed)
+                    _lastAtomEnteredUnderMouse = atom;
+            }
         }
 
-        _atomUnderMouse = atom;
+        if (iconPos != _lastUnderMouseIconPos && atom.HasValue) { // Byond only sends each pixel movement
+            if (_lastAtomUnderMouse.HasValue)
+                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, _lastAtomUnderMouse.Value, anyPressed, ControlDescriptor, Window);
+            else
+                _mouseInput?.HandleAtomMouseMove(Viewport, relativePos, atom.Value, iconPos, globalPos, null, anyPressed, ControlDescriptor, Window);
+        }
+
+        _lastAtomUnderMouse = atom;
+        _lastUnderMouseIconPos = iconPos;
+        _lastUnderMouseGlobalPos = globalPos;
     }
 }

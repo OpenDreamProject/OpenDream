@@ -20,6 +20,7 @@ public sealed partial class DummyDreamInterfaceManager : IDreamInterfaceManager 
     public ViewRange View => new(5);
     public bool ShowPopupMenus => true;
     public int IconSize => 32;
+    public MouseEvents ClientMouseEvents => (MouseEvents)ushort.MaxValue;
     public CursorHolder Cursors => null!;
 
     [Dependency] private IClientNetManager _netManager = default!;

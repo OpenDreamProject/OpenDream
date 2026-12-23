@@ -31,10 +31,11 @@ public class SharedMouseInputSystem : EntitySystem {
     }
 
     [Serializable, NetSerializable]
-    public sealed class AtomDraggedEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams) : EntityEventArgs, IAtomMouseEvent {
+    public sealed class AtomDroppedEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams, string? srcControl) : EntityEventArgs, IAtomMouseEvent {
         public ClientObjectReference SrcAtom { get; } = srcAtom;
         public ClientObjectReference? OverAtom { get; } = over;
         public ClickParams Params { get; } = clickParams;
+        public string? SrcControl { get; } = srcControl;
     }
 
     [Serializable, NetSerializable]
@@ -63,5 +64,19 @@ public class SharedMouseInputSystem : EntitySystem {
     public sealed class MouseMoveEvent(ClientObjectReference atom, ClickParams clickParams) : EntityEventArgs, IAtomMouseEvent {
         public ClientObjectReference Atom = atom;
         public ClickParams Params { get; } = clickParams;
+    }
+
+    [Serializable, NetSerializable]
+    public sealed class MouseDownEvent(ClientObjectReference clickedAtom, ClickParams clickParams) : EntityEventArgs, IAtomMouseEvent {
+        public ClientObjectReference ClickedAtom { get; } = clickedAtom;
+        public ClickParams Params { get; } = clickParams;
+    }
+
+    [Serializable, NetSerializable]
+    public sealed class MouseDragEvent(ClientObjectReference srcAtom, ClientObjectReference? over, ClickParams clickParams, string? srcControl) : EntityEventArgs, IAtomMouseEvent {
+        public ClientObjectReference SrcAtom { get; } = srcAtom;
+        public ClientObjectReference? OverAtom { get; } = over;
+        public ClickParams Params { get; } = clickParams;
+        public string? SrcControl { get; } = srcControl;
     }
 }

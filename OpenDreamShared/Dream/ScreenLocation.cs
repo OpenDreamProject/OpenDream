@@ -56,14 +56,17 @@ public sealed class ScreenLocation {
         Range = range;
     }
 
-    public ScreenLocation(int x, int y, int iconSize) {
+    public ScreenLocation(int x, int y, int iconSize, string? mapControl) {
         X = x / iconSize;
         Y = y / iconSize;
 
         PixelOffsetX = x % iconSize;
         PixelOffsetY = y % iconSize;
         Range = null;
+        MapControl = mapControl;
     }
+
+    public ScreenLocation(int x, int y, int iconSize) : this(x, y, iconSize, null) {}
 
     public ScreenLocation(string screenLocation) {
         screenLocation = screenLocation.ToUpper(CultureInfo.InvariantCulture);
@@ -73,7 +76,7 @@ public sealed class ScreenLocation {
 
     public Vector2 GetViewPosition(Vector2 viewOffset, ViewRange view, float tileSize, Vector2i iconSize) {
         // TODO: LEFT/RIGHT/TOP/BOTTOM need to stick to the edge of the visible map if the map's container is smaller than the map itself
-        
+
         float x = (X + PixelOffsetX / tileSize);
         x += HorizontalAnchor switch {
             HorizontalAnchor.West or HorizontalAnchor.Left => 0,

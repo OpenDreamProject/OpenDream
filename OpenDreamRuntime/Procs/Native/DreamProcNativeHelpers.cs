@@ -175,6 +175,7 @@ internal static partial class DreamProcNativeHelpers {
     }
 
     public static DantomList HandleRange(DreamObjectAtom center, ViewRange range, bool includeCenter) {
+        var atomManager = center.ObjectDefinition.AtomManager;
         HashSet<DreamObjectArea> seenAreas = [];
         DantomList rangeList = center.ObjectDefinition.ObjectTree.CreateList(range.Height * range.Width);
 
@@ -182,7 +183,7 @@ internal static partial class DreamProcNativeHelpers {
             if(value.TryGetValueAsDreamObject<DreamObjectAtom>(out var atomValue)) {
                 using var appearanceValue = atomValue.GetVariable("appearance");
                 using var appearance = appearanceValue.MustGetValueAsAppearance();
-                if(appearance.Invisibility >= 101)
+                if(atomManager.MustGetAppearance(atomValue).Invisibility >= 101)
                     return;
             }
 

@@ -42,17 +42,19 @@ public class DMCompiler {
     private int _errorCount;
     private int _warningCount;
 
-    /// <summary>
-    /// A cache for case-insensitive directory searches.
-    /// Makes the assumption that directories aren't changing mid-compile.
-    /// </summary>
-    private readonly Dictionary<(string Directory, string Search), string[]> _searchedDirectories = new();
+    internal bool HasErrors => _errorCount > 0;
 
     /// <summary>
-    /// A cache for case-insensitive file searches within directories.
+    /// The subdirectories of every directory searched so far, by case-insensitive name.
+    /// Makes the assumption that directories aren't changing mid-compile.
+    /// </summary>
+    private readonly Dictionary<string, ILookup<string, string>> _subdirectories = new();
+
+    /// <summary>
+    /// The files in every directory searched so far, by case-insensitive name.
     /// Makes the assumption that files aren't changing mid-compile.
     /// </summary>
-    private readonly Dictionary<(string Directory, string Search), string[]> _searchedDirectoryFiles = new();
+    private readonly Dictionary<string, ILookup<string, string>> _directoryFiles = new();
 
     public DMCompiler() {
         DMCodeTree = new(this);
@@ -132,32 +134,36 @@ public class DMCompiler {
     /// Perform a case-insensitive search for a directory within a directory.
     /// Needed for case-sensitive filesystems which are common on Linux.
     /// </summary>
-    /// <remarks>Results are cached for repeated searches.</remarks>
+    /// <remarks>Each directory is only read from disk once.</remarks>
     /// <param name="directory">The directory to search within</param>
     /// <param name="searching">The name of the directory to find</param>
     internal string[] SearchDirectories(string directory, string searching) {
-        if (!_searchedDirectories.TryGetValue((directory, searching), out var result)) {
-            result = Directory.GetDirectories(directory, searching, DirectorySearchOptions);
-            _searchedDirectories.Add((directory, searching), result);
+        if (!_subdirectories.TryGetValue(directory, out var subdirectories)) {
+            subdirectories = LookupByName(Directory.GetDirectories(directory, "*", DirectorySearchOptions));
+            _subdirectories.Add(directory, subdirectories);
         }
 
-        return result;
+        return subdirectories[searching].ToArray();
     }
 
     /// <summary>
     /// Perform a case-insensitive search for a file within a directory.
     /// Needed for case-sensitive filesystems which are common on Linux.
     /// </summary>
-    /// <remarks>Results are cached for repeated searches.</remarks>
+    /// <remarks>Each directory is only read from disk once.</remarks>
     /// <param name="directory">The directory to search within</param>
     /// <param name="searching">The name of the file to find</param>
     internal string[] SearchFiles(string directory, string searching) {
-        if (!_searchedDirectoryFiles.TryGetValue((directory, searching), out var result)) {
-            result = Directory.GetFiles(directory, searching, DirectorySearchOptions);
-            _searchedDirectoryFiles.Add((directory, searching), result);
+        if (!_directoryFiles.TryGetValue(directory, out var files)) {
+            files = LookupByName(Directory.GetFiles(directory, "*", DirectorySearchOptions));
+            _directoryFiles.Add(directory, files);
         }
 
-        return result;
+        return files[searching].ToArray();
+    }
+
+    private static ILookup<string, string> LookupByName(string[] paths) {
+        return paths.ToLookup(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
     }
 
     private DMPreprocessor? Preprocess(DMCompiler compiler, List<string> files, Dictionary<string, string>? macroDefines) {

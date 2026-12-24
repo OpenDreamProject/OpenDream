@@ -16,6 +16,7 @@ internal sealed class DMPreprocessorLexer {
     public readonly string File;
 
     private readonly DMCompiler _compiler;
+    private readonly int _fileId;
     private readonly StreamReader _source;
     private readonly bool _isDMStandard;
     private char _current;
@@ -27,6 +28,7 @@ internal sealed class DMPreprocessorLexer {
         _compiler = compiler;
         IncludeDirectory = includeDirectory;
         File = file;
+        _fileId = Location.AddFile(file);
 
         _source = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(source)), Encoding.UTF8);
         Advance();
@@ -36,6 +38,7 @@ internal sealed class DMPreprocessorLexer {
         _compiler = compiler;
         IncludeDirectory = includeDirectory;
         File = file;
+        _fileId = Location.AddFile(file);
 
         _source = new StreamReader(Path.Combine(includeDirectory ?? string.Empty, file), Encoding.UTF8);
         _isDMStandard = isDMStandard;
@@ -702,7 +705,7 @@ internal sealed class DMPreprocessorLexer {
     }
 
     private Location CurrentLocation() {
-        return new Location(File, _previousLine, _previousColumn, _isDMStandard);
+        return new Location(_fileId, _previousLine, _previousColumn, _isDMStandard);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -726,11 +729,11 @@ internal sealed class DMPreprocessorLexer {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Token CreateToken(TokenType type, string text, object? value = null) {
-        return new Token(type, text, new Location(File, _previousLine, _previousColumn, _isDMStandard), value);
+        return new Token(type, text, new Location(_fileId, _previousLine, _previousColumn, _isDMStandard), value);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Token CreateToken(TokenType type, char text, object? value = null) {
-        return new Token(type, text.ToString(), new Location(File, _previousLine, _previousColumn, _isDMStandard), value);
+        return new Token(type, text.ToString(), new Location(_fileId, _previousLine, _previousColumn, _isDMStandard), value);
     }
 }

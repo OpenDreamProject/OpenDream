@@ -103,9 +103,10 @@ internal sealed class DMProc {
     public DMComplexValueType ReturnTypes => _dmObject.GetProcReturnTypes(Name) ?? DMValueType.Anything;
 
     public long Position => AnnotatedBytecode.Position;
-    public readonly AnnotatedByteCodeWriter AnnotatedBytecode;
+    public AnnotatedByteCodeWriter AnnotatedBytecode;
 
     private Location _writerLocation;
+    private ProcDefinitionJson? _json;
 
     /// <summary>
     /// BYOND currently has a ridiculous behaviour, where, <br/>
@@ -173,6 +174,14 @@ internal sealed class DMProc {
 
         if (IsVerb)
             _dmObject.AddVerb(this);
+
+        // Serialize immediately so the AST and annotated bytecode of every proc aren't all in memory at once
+        if (!_compiler.HasErrors) {
+            _json = GetJsonRepresentation();
+            AnnotatedBytecode = null!;
+        }
+
+        _astDefinition?.DiscardBody();
     }
 
     public void ValidateReturnType(DMExpression expr) {
@@ -206,6 +215,9 @@ internal sealed class DMProc {
     }
 
     public ProcDefinitionJson GetJsonRepresentation() {
+        if (_json != null)
+            return _json;
+
         var serializer = new AnnotatedBytecodeSerializer(_compiler);
 
         _compiler.BytecodeOptimizer.Optimize(AnnotatedBytecode.GetAnnotatedBytecode());

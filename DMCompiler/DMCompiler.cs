@@ -42,6 +42,8 @@ public class DMCompiler {
     private int _errorCount;
     private int _warningCount;
 
+    internal bool HasErrors => _errorCount > 0;
+
     /// <summary>
     /// A cache for case-insensitive directory searches.
     /// Makes the assumption that directories aren't changing mid-compile.

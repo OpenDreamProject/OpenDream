@@ -186,6 +186,7 @@ public sealed partial class DreamManager {
                         case DreamValue.DreamValueType.DreamType:
                         case DreamValue.DreamValueType.DreamProc:
                         case DreamValue.DreamValueType.Appearance:
+                        case DreamValue.DreamValueType.ModifiedType:
                         default:
                             _sawmill.Warning($"Unimplemented /world/Topic response type: {topicResponse.Type}");
                             return;

@@ -23,8 +23,8 @@ internal class DMCodeTreeBuilder(DMCompiler compiler) {
             dmObject.CreateInitializationProc();
 
         // Compile every proc
-        foreach (DMProc proc in compiler.DMObjectTree.AllProcs)
-            proc.Compile();
+        for (int i = 0; i < compiler.DMObjectTree.AllProcs.Count; i++)
+            compiler.DMObjectTree.AllProcs[i].Compile();
     }
 
     private void ProcessBlockInner(DMASTBlockInner blockInner, DreamPath currentType) {

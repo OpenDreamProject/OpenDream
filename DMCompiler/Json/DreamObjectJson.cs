@@ -7,7 +7,8 @@ public enum JsonVariableType {
     List = 3,
     PositiveInfinity = 4,
     NegativeInfinity = 5,
-    AList = 6
+    AList = 6,
+    ModifiedType = 7
 }
 
 public sealed class DreamTypeJson {
@@ -20,6 +21,12 @@ public sealed class DreamTypeJson {
     public Dictionary<string, int>? GlobalVariables { get; set; }
     public HashSet<string>? ConstVariables { get; set; }
     public HashSet<string>? TmpVariables { get; set; }
+}
+
+public sealed class ModifiedTypeJson {
+    public required int Type { get; set; }
+    public int? InitProc { get; set; }
+    public Dictionary<string, object>? Variables { get; set; }
 }
 
 public sealed class GlobalListJson {

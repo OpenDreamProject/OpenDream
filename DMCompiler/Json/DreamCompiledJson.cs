@@ -10,6 +10,7 @@ public sealed class DreamCompiledJson {
     public List<DreamMapJson>? Maps { get; set; }
     public string? Interface { get; set; }
     public required DreamTypeJson[] Types { get; set; }
+    public ModifiedTypeJson[]? ModifiedTypes { get; set; }
     public required ProcDefinitionJson[] Procs { get; set; }
 
     public required Dictionary<Compiler.WarningCode, Compiler.ErrorLevel> OptionalErrors { get; set; }

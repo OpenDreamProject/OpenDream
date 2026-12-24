@@ -14,10 +14,12 @@ internal class DMObjectTree(DMCompiler compiler) {
     public readonly Dictionary<string, int> GlobalProcs = new();
     public readonly List<string> StringTable = new();
     public readonly HashSet<string> Resources = new();
+    public readonly List<ModifiedTypeJson> ModifiedTypes = new();
 
     public DMObject Root => GetOrCreateDMObject(DreamPath.Root);
 
     private readonly Dictionary<string, int> _stringToStringId = new();
+    private readonly Dictionary<string, int> _modifiedTypeIds = new();
     private readonly Dictionary<DreamPath, int> _pathToTypeId = new();
     private int _dmObjectIdCounter;
     private int _dmProcIdCounter;
@@ -31,6 +33,18 @@ internal class DMObjectTree(DMCompiler compiler) {
         }
 
         return stringId;
+    }
+
+    public bool TryGetModifiedTypeId(string key, out int id) {
+        return _modifiedTypeIds.TryGetValue(key, out id);
+    }
+
+    public int AddModifiedType(string key, ModifiedTypeJson modifiedType) {
+        int id = ModifiedTypes.Count;
+
+        ModifiedTypes.Add(modifiedType);
+        _modifiedTypeIds.Add(key, id);
+        return id;
     }
 
     public DMProc CreateDMProc(DMObject dmObject, DMASTProcDefinition? astDefinition) {
@@ -71,7 +85,6 @@ internal class DMObjectTree(DMCompiler compiler) {
                 case "savefile":
                 case "world":
                 case "callee":
-                case "__modified_type":
                     parent = GetOrCreateDMObject(DreamPath.Root);
                     break;
                 default:

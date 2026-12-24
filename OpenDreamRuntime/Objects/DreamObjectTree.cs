@@ -24,6 +24,7 @@ namespace OpenDreamRuntime.Objects;
 
 public sealed partial class DreamObjectTree {
     public TreeEntry[] Types { get; private set; }
+    public ModifiedType[] ModifiedTypes { get; private set; } = [];
     public List<DreamProc> Procs { get; } = new();
     public List<string> Strings { get; private set; } //TODO: Store this somewhere else
     public DreamProc? GlobalInitProc { get; private set; }
@@ -55,7 +56,6 @@ public sealed partial class DreamObjectTree {
     public TreeEntry Mob { get; private set; } = default!;
     public TreeEntry Generator { get; private set; } = default!;
     public TreeEntry Particles { get; private set; } = default!;
-    public TreeEntry ModifiedType { get; private set; } = default!;
 
     private FrozenDictionary<string, TreeEntry> _pathToType = FrozenDictionary<string, TreeEntry>.Empty;
     private FrozenDictionary<string, int> _globalProcIds = FrozenDictionary<string, int>.Empty;
@@ -103,7 +103,7 @@ public sealed partial class DreamObjectTree {
         var procs = json.Procs;
         var globalProcs = json.GlobalProcs;
 
-        LoadTypesFromJson(types, procs, globalProcs);
+        LoadTypesFromJson(types, procs, globalProcs, json.ModifiedTypes);
     }
 
     public TreeEntry GetTreeEntry(string path) {
@@ -152,54 +152,58 @@ public sealed partial class DreamObjectTree {
     /// (by calling the result of <see cref="DreamObject.InitProc(DreamThread, DreamObject?, DreamProcArguments)"/> or <see cref="DreamObject.InitSpawn(DreamProcArguments)"/>)
     /// </remarks>
     public DreamObject CreateObject(TreeEntry type) {
+        return CreateObject(type.ObjectDefinition);
+    }
+
+    public DreamObject CreateObject(DreamObjectDefinition definition) {
+        var type = definition.TreeEntry;
+
         if (type == List)
             return CreateList();
         if (type == AssocList)
             return CreateAssocList();
         if (type == Savefile)
-            return new DreamObjectSavefile(Savefile.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(DatabaseQuery))
-            return new DreamObjectDatabaseQuery(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Database))
-            return new DreamObjectDatabase(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Matrix))
-            return new DreamObjectMatrix(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Sound))
-            return new DreamObjectSound(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Regex))
-            return new DreamObjectRegex(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Image))
-            return new DreamObjectImage(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Icon))
-            return new DreamObjectIcon(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Filter))
-            return new DreamObjectFilter(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Mob))
-            return new DreamObjectMob(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Movable))
-            return new DreamObjectMovable(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Area))
-            return new DreamObjectArea(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Atom))
-            return new DreamObjectAtom(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Particles))
-            return new DreamObjectParticles(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Client))
+            return new DreamObjectSavefile(definition);
+        if (definition.IsSubtypeOf(DatabaseQuery))
+            return new DreamObjectDatabaseQuery(definition);
+        if (definition.IsSubtypeOf(Database))
+            return new DreamObjectDatabase(definition);
+        if (definition.IsSubtypeOf(Matrix))
+            return new DreamObjectMatrix(definition);
+        if (definition.IsSubtypeOf(Sound))
+            return new DreamObjectSound(definition);
+        if (definition.IsSubtypeOf(Regex))
+            return new DreamObjectRegex(definition);
+        if (definition.IsSubtypeOf(Image))
+            return new DreamObjectImage(definition);
+        if (definition.IsSubtypeOf(Icon))
+            return new DreamObjectIcon(definition);
+        if (definition.IsSubtypeOf(Filter))
+            return new DreamObjectFilter(definition);
+        if (definition.IsSubtypeOf(Mob))
+            return new DreamObjectMob(definition);
+        if (definition.IsSubtypeOf(Movable))
+            return new DreamObjectMovable(definition);
+        if (definition.IsSubtypeOf(Area))
+            return new DreamObjectArea(definition);
+        if (definition.IsSubtypeOf(Atom))
+            return new DreamObjectAtom(definition);
+        if (definition.IsSubtypeOf(Particles))
+            return new DreamObjectParticles(definition);
+        if (definition.IsSubtypeOf(Client))
             throw new DMException("Cannot create objects of type /client");
-        if (type.ObjectDefinition.IsSubtypeOf(Turf))
+        if (definition.IsSubtypeOf(Turf))
             throw new DMException("New turfs must be created by the map manager");
-        if (type.ObjectDefinition.IsSubtypeOf(Exception))
-            return new DreamObjectException(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Callee))
-            return new DreamObjectCallee(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Vector))
-            return new DreamObjectVector(type.ObjectDefinition);
-        if (type.ObjectDefinition.IsSubtypeOf(Generator))
-            return new DreamObjectGenerator(type.ObjectDefinition);
-        if (type == ModifiedType)
-            return new DreamObjectModifiedType(type.ObjectDefinition);
+        if (definition.IsSubtypeOf(Exception))
+            return new DreamObjectException(definition);
+        if (definition.IsSubtypeOf(Callee))
+            return new DreamObjectCallee(definition);
+        if (definition.IsSubtypeOf(Vector))
+            return new DreamObjectVector(definition);
+        if (definition.IsSubtypeOf(Generator))
+            return new DreamObjectGenerator(definition);
 
-        return new DreamObject(type.ObjectDefinition);
+        return new DreamObject(definition);
     }
 
     public T CreateObject<T>(TreeEntry type) where T : DreamObject {
@@ -259,6 +263,8 @@ public sealed partial class DreamObjectTree {
                         return new DreamValue(Types[typeValue.GetInt32()]);
                     case JsonVariableType.Proc:
                         return new DreamValue(Procs[jsonElement.GetProperty("value").GetInt32()]);
+                    case JsonVariableType.ModifiedType:
+                        return new DreamValue(ModifiedTypes[jsonElement.GetProperty("value").GetInt32()]);
                     case JsonVariableType.List: {
                         DreamList list = CreateList();
 
@@ -317,7 +323,7 @@ public sealed partial class DreamObjectTree {
         }
     }
 
-    private void LoadTypesFromJson(DreamTypeJson[] types, ProcDefinitionJson[]? procs, int[]? globalProcs) {
+    private void LoadTypesFromJson(DreamTypeJson[] types, ProcDefinitionJson[]? procs, int[]? globalProcs, ModifiedTypeJson[]? modifiedTypes) {
         Types = new TreeEntry[types.Length];
 
         //First pass: Create types and set them up for initialization
@@ -332,6 +338,11 @@ public sealed partial class DreamObjectTree {
         }
 
         _pathToType = pathToType.ToFrozenDictionary();
+
+        ModifiedTypes = new ModifiedType[modifiedTypes?.Length ?? 0];
+        for (int i = 0; i < ModifiedTypes.Length; i++) {
+            ModifiedTypes[i] = new ModifiedType(i, Types[modifiedTypes![i].Type]);
+        }
 
         World = GetTreeEntry("/world");
         List = GetTreeEntry("/list");
@@ -359,7 +370,6 @@ public sealed partial class DreamObjectTree {
         Mob = GetTreeEntry("/mob");
         Particles = GetTreeEntry("/particles");
         Generator = GetTreeEntry("/generator");
-        ModifiedType = GetTreeEntry("/__modified_type");
 
         // Load procs first so types can set their init proc's super proc
         LoadProcsFromJson(procs, globalProcs);
@@ -435,6 +445,10 @@ public sealed partial class DreamObjectTree {
             }
         }
 
+        for (int i = 0; i < ModifiedTypes.Length; i++) {
+            LoadModifiedTypeFromJson(ModifiedTypes[i], modifiedTypes![i]);
+        }
+
         // Register verbs
         if (_verbSystem != null) {
             foreach (DreamProc proc in Procs) {
@@ -444,6 +458,27 @@ public sealed partial class DreamObjectTree {
                 _verbSystem.RegisterVerb(proc);
             }
         }
+    }
+
+    private void LoadModifiedTypeFromJson(ModifiedType modifiedType, ModifiedTypeJson jsonModifiedType) {
+        var definition = new DreamObjectDefinition(modifiedType.BaseType.ObjectDefinition);
+
+        if (jsonModifiedType.Variables != null) {
+            foreach (var jsonVariable in jsonModifiedType.Variables) {
+                using var value = GetDreamValueFromJsonElement(jsonVariable.Value);
+
+                definition.SetVariableDefinition(jsonVariable.Key, value);
+            }
+        }
+
+        if (jsonModifiedType.InitProc != null) {
+            var initProc = Procs[jsonModifiedType.InitProc.Value];
+            if (definition.InitializationProc != null)
+                initProc.SuperProc = Procs[definition.InitializationProc.Value];
+            definition.InitializationProc = jsonModifiedType.InitProc.Value;
+        }
+
+        modifiedType.ObjectDefinition = definition;
     }
 
     private void LoadVariablesFromJson(DreamObjectDefinition objectDefinition, DreamTypeJson jsonObject) {

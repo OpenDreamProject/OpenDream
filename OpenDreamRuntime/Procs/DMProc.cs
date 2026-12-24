@@ -210,6 +210,7 @@ public sealed class DMProcState : ProcState {
     private static readonly Dictionary<DreamProcOpcode, OpcodeHandler> OpcodeHandlers = new() {
         {DreamProcOpcode.BitShiftLeft, DMOpcodeHandlers.BitShiftLeft},
         {DreamProcOpcode.PushType, DMOpcodeHandlers.PushType},
+        {DreamProcOpcode.PushModifiedType, DMOpcodeHandlers.PushModifiedType},
         {DreamProcOpcode.PushString, DMOpcodeHandlers.PushString},
         {DreamProcOpcode.FormatString, DMOpcodeHandlers.FormatString},
         {DreamProcOpcode.SwitchCaseRange, DMOpcodeHandlers.SwitchCaseRange},

@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json;
 using System.Threading.Tasks;
 using DMCompiler;
 using DMCompiler.Bytecode;
@@ -225,14 +224,8 @@ namespace OpenDreamRuntime.Procs {
         public static ProcStatus CreateObject(DMProcState state) {
             var argumentInfo = state.ReadProcArguments();
             using var val = state.Pop();
-            using var overridesVal = state.Pop();
-            Dictionary<string, object?>? overrides = null;
-            if (overridesVal.TryGetValueAsString(out var jsonDict)) {
-                overrides = JsonSerializer.Deserialize<Dictionary<string, object?>>(jsonDict);
-            }
-
-            if (val.TryGetValueAsDreamObject<DreamObjectModifiedType>(out var modifiedType) && modifiedType.BaseType is not null)
-                return CreateObjectOfType(state, modifiedType.BaseType, modifiedType.Overrides, argumentInfo);
+            if (val.TryGetValueAsModifiedType(out var modifiedType))
+                return CreateObjectOfType(state, modifiedType.ObjectDefinition, argumentInfo);
 
             if (!val.TryGetValueAsType(out var objectType)) {
                 if (val.TryGetValueAsString(out var pathString)) {
@@ -262,18 +255,17 @@ namespace OpenDreamRuntime.Procs {
                 }
             }
 
-            return CreateObjectOfType(state, objectType, overrides, argumentInfo);
+            return CreateObjectOfType(state, objectType.ObjectDefinition, argumentInfo);
         }
 
         public static ProcStatus CreateObjectDirect(DMProcState state) {
             var objectType = state.Proc.ObjectTree.Types[state.ReadInt()];
             var argumentInfo = state.ReadProcArguments();
 
-            return CreateObjectOfType(state, objectType, null, argumentInfo);
+            return CreateObjectOfType(state, objectType.ObjectDefinition, argumentInfo);
         }
 
-        private static ProcStatus CreateObjectOfType(DMProcState state, TreeEntry objectType, Dictionary<string, object?>? overrides, DMProcState.DMStackArgumentInfo argumentInfo) {
-            var objectDef = objectType.ObjectDefinition;
+        private static ProcStatus CreateObjectOfType(DMProcState state, DreamObjectDefinition objectDef, DMProcState.DMStackArgumentInfo argumentInfo) {
             var newProc = objectDef.GetProc("New");
             var newArguments = state.PopProcArguments(newProc, argumentInfo);
 
@@ -285,27 +277,12 @@ namespace OpenDreamRuntime.Procs {
                     ThrowInvalidTurfLoc(loc);
 
                 state.Proc.DreamMapManager.SetTurf(turf, objectDef, newArguments);
-                if (overrides is not null) {
-                    foreach (var varOverride in overrides) {
-                        using var overrideValue = state.Proc.ObjectTree.GetDreamValueFromJsonElement(varOverride.Value);
-
-                        turf.SetVariable(varOverride.Key, overrideValue);
-                    }
-                }
 
                 state.Push(loc);
                 return ProcStatus.Continue;
             }
 
-            var newObject = state.Proc.ObjectTree.CreateObject(objectType);
-            if (overrides is not null) {
-                foreach (var varOverride in overrides) {
-                    using var overrideValue = state.Proc.ObjectTree.GetDreamValueFromJsonElement(varOverride.Value);
-
-                    newObject.SetVariable(varOverride.Key, overrideValue);
-                }
-            }
-
+            var newObject = state.Proc.ObjectTree.CreateObject(objectDef);
             var s = newObject.InitProc(state.Thread, state.Usr, newArguments);
 
             state.Thread.PushProcState(s);
@@ -751,6 +728,14 @@ namespace OpenDreamRuntime.Procs {
 
         public static ProcStatus PushNull(DMProcState state) {
             state.Push(DreamValue.Null);
+            return ProcStatus.Continue;
+        }
+
+        public static ProcStatus PushModifiedType(DMProcState state) {
+            int modifiedTypeId = state.ReadInt();
+            var modifiedType = state.Proc.ObjectTree.ModifiedTypes[modifiedTypeId];
+
+            state.Push(new DreamValue(modifiedType));
             return ProcStatus.Continue;
         }
 
@@ -2896,6 +2881,8 @@ namespace OpenDreamRuntime.Procs {
 
                     return firstValue.Equals(second.MustGetValueAsAppearance());
                 }
+                case DreamValue.DreamValueType.ModifiedType:
+                    return first.Equals(second);
             }
 
             throw new NotImplementedException($"Equal comparison for {first} and {second} is not implemented");

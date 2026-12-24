@@ -243,6 +243,12 @@ internal class AnnotatedByteCodeWriter(DMCompiler compiler) {
         _annotatedBytecode[^1].AddArg(compiler, new AnnotatedBytecodeTypeId(typeId, location));
     }
 
+    public void WriteInt(int value, Location location) {
+        _location = location;
+        ValidateArgument(location, OpcodeArgType.Int);
+        _annotatedBytecode[^1].AddArg(compiler, new AnnotatedBytecodeInteger(value, location));
+    }
+
     public void WriteProcId(int procId, Location location) {
         _location = location;
         ValidateArgument(location, OpcodeArgType.ProcId);

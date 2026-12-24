@@ -21,7 +21,7 @@ public sealed partial class ServerAppearanceSystem : SharedAppearanceSystem {
     /// as a hard ref but allows quick lookup. Each object which holds an appearance MUST hold that ImmutableAppearance until it is no longer
     /// needed or it will be GC'd. Overlays & underlays are stored as hard refs on the ImmutableAppearance so you only need to hold the main appearance.
     /// </summary>
-    private readonly HashSet<ProxyWeakRef> _appearanceLookup = new();
+    private readonly HashSet<ProxyWeakRef> _appearanceLookup = new(ProxyWeakRefComparer.Instance);
 
     /// <summary>
     /// This system is used by the PVS thread, we need to be thread-safe
@@ -119,9 +119,21 @@ public sealed partial class ServerAppearanceSystem : SharedAppearanceSystem {
     }
 
     public ImmutableAppearance AddAppearance(MutableAppearance appearance, bool registerAppearance = true) {
-        ImmutableAppearance immutableAppearance = new(appearance, this);
+        lock (_lock) {
+            var alternateLookup = _appearanceLookup.GetAlternateLookup<MutableAppearance>();
+            if (alternateLookup.TryGetValue(appearance, out var weakReference) &&
+                weakReference.TryGetTarget(out var originalImmutable)) {
+                return originalImmutable;
+            }
 
-        return AddAppearance(immutableAppearance, registerAppearance);
+            ImmutableAppearance immutableAppearance = new(appearance, this);
+
+            if (registerAppearance) {
+                RegisterAppearance(immutableAppearance);
+            }
+
+            return immutableAppearance;
+        }
     }
 
     public ImmutableAppearance AddAppearance(ImmutableAppearance appearance, bool registerAppearance = true) {
@@ -210,4 +222,28 @@ internal sealed class ProxyWeakRef: IEquatable<ProxyWeakRef> {
             return thisRef.Equals(thatRef);
         return false;
     }
+}
+
+internal sealed class ProxyWeakRefComparer :
+    IEqualityComparer<ProxyWeakRef>,
+    IAlternateEqualityComparer<MutableAppearance, ProxyWeakRef> {
+    public static readonly ProxyWeakRefComparer Instance = new();
+
+    public bool Equals(ProxyWeakRef? x, ProxyWeakRef? y) => x is not null && x.Equals(y);
+
+    public int GetHashCode(ProxyWeakRef obj) => obj.GetHashCode();
+
+    public bool Equals(MutableAppearance alternate, ProxyWeakRef other) {
+        if (other.TryGetTarget(out var target))
+            return target.Equals(alternate);
+
+        return false;
+    }
+
+    public int GetHashCode(MutableAppearance alternate) {
+        // Must return the exact same hash code as ImmutableAppearance.GetHashCode()
+        return alternate.GetHashCode();
+    }
+
+    public ProxyWeakRef Create(MutableAppearance alternate) => throw new NotSupportedException();
 }

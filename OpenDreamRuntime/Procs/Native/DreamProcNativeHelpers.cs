@@ -1,3 +1,4 @@
+using System.Linq;
 using OpenDreamRuntime.Objects;
 using OpenDreamShared.Dream;
 using System.Text.RegularExpressions;
@@ -256,118 +257,45 @@ internal static partial class DreamProcNativeHelpers {
         return rangeList;
     }
 
-    public static DreamValue HandleViewersHearers(NativeProc.Bundle bundle, DreamObject? usr, bool ignoreLight) {
-        DreamValue? depthValue = null;
-        DreamObjectAtom? center = null;
-
-        //Arguments are optional and can be passed in any order
-        if (bundle.Arguments.Length > 0) {
-            DreamValue firstArgument = bundle.GetArgument(0, "Depth");
-
-            if (firstArgument.TryGetValueAsDreamObject(out center)) {
-                if (bundle.Arguments.Length > 1) {
-                    depthValue = bundle.GetArgument(1, "Center");
-                }
-            } else {
-                depthValue = firstArgument;
-
-                if (bundle.Arguments.Length > 1) {
-                    bundle.GetArgument(1, "Center").TryGetValueAsDreamObject(out center);
-                }
-            }
-        }
-
-        center ??= usr as DreamObjectAtom;
+    /// <param name="ignoreLight">True for hearers() and ohearers()</param>
+    /// <param name="excludeCenter">True for oviewers() and ohearers(). Leaves out the center, and any mobs directly inside of it.</param>
+    public static DreamValue HandleViewersHearers(NativeProc.Bundle bundle, DreamObject? usr, bool ignoreLight, bool excludeCenter) {
+        var (center, range) = ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
 
         DantomList view = bundle.ObjectTree.CreateList();
         if (center == null)
             return new(view);
-
-        var centerPos = bundle.AtomManager.GetAtomPosition(center);
-        if (depthValue is null || !depthValue.Value.TryGetValueAsInteger(out var depth))
-            depth = bundle.DreamManager.WorldInstance.DefaultView.BiggestAxis;
-
-        foreach (var mob in bundle.MapManager.GetMobsInRange(centerPos, depth)) {
-            var (_, range) = ResolveViewArguments(bundle.DreamManager, mob, bundle.Arguments);
-            var eyePos = bundle.AtomManager.GetAtomPosition(mob);
-            var viewData = CollectViewData(bundle.AtomManager, bundle.MapManager, eyePos, range);
-
-            ViewAlgorithm.CalculateVisibility(viewData, ignoreLight);
-
-            for (int x = 0; x < viewData.GetLength(0); x++) {
-                for (int y = 0; y < viewData.GetLength(1); y++) {
-                    var tile = viewData[x, y];
-                    if (tile == null || tile.IsVisible == false)
-                        continue;
-
-                    if (centerPos.X == eyePos.X + tile.DeltaX && eyePos.Y + tile.DeltaY == centerPos.Y) {
-                        view.Add(new DreamValue(mob));
-                        break;
-                    }
-                }
-            }
-        }
-
-        return new DreamValue(view);
-    }
-
-    public static DreamValue HandleOviewersOhearers(NativeProc.Bundle bundle, DreamObject? usr, bool ignoreLight) {
-        DreamValue? depthValue = null;
-        DreamObjectAtom? center = null;
-
-        //Arguments are optional and can be passed in any order
-        if (bundle.Arguments.Length > 0) {
-            DreamValue firstArgument = bundle.GetArgument(0, "Depth");
-
-            if (firstArgument.TryGetValueAsDreamObject(out center)) {
-                if (bundle.Arguments.Length > 1) {
-                    depthValue = bundle.GetArgument(1, "Center");
-                }
-            } else {
-                depthValue = firstArgument;
-
-                if (bundle.Arguments.Length > 1) {
-                    bundle.GetArgument(1, "Center").TryGetValueAsDreamObject(out center);
-                }
-            }
-        }
-
-        center ??= usr as DreamObjectAtom;
-
-        DantomList view = bundle.ObjectTree.CreateList();
-        if (center == null)
+        if (center is DreamObjectMovable { Loc: not DreamObjectTurf }) // Nothing is seen or heard from inside of another movable
             return new(view);
 
         var centerPos = bundle.AtomManager.GetAtomPosition(center);
-        if (depthValue is null || !depthValue.Value.TryGetValueAsInteger(out var depth))
-            depth = bundle.DreamManager.WorldInstance.DefaultView.BiggestAxis;
+        var distance = Math.Max(range.Width / 2, range.Height / 2);
 
-        foreach (var atom in bundle.AtomManager.EnumerateAtoms(bundle.ObjectTree.Mob)) {
-            var mob = (DreamObjectMob)atom;
+        // BYOND returns these column by column, from the lowest X and Y, and in contents order within a turf
+        var mobs = bundle.MapManager.GetMobsInRange(centerPos, distance)
+            .OrderBy(mob => ((DreamObjectTurf)mob.Loc!).X)
+            .ThenBy(mob => ((DreamObjectTurf)mob.Loc!).Y)
+            .ThenBy(mob => ((DreamObjectTurf)mob.Loc!).Cell.Movables.IndexOf(mob));
 
-            if (mob.X == centerPos.X && mob.Y == centerPos.Y)
+        // Sight goes both ways, so what the center can see is also what can see the center
+        ViewAlgorithm.Tile?[,]? viewData = null;
+        foreach (var mob in mobs) {
+            if (excludeCenter && (mob == center || mob.Loc == center))
                 continue;
 
-            if (centerPos.Z == mob.Z && Math.Abs(centerPos.X - mob.X) <= depth && Math.Abs(centerPos.Y - mob.Y) <= depth) {
-                (_, ViewRange range) = ResolveViewArguments(bundle.DreamManager, mob, bundle.Arguments);
-                var eyePos = bundle.AtomManager.GetAtomPosition(mob);
-                var viewData = CollectViewData(bundle.AtomManager, bundle.MapManager, eyePos, range);
+            var mobPos = (DreamObjectTurf)mob.Loc!;
+            int viewX = mobPos.X - centerPos.X + range.Width / 2;
+            int viewY = mobPos.Y - centerPos.Y + range.Height / 2;
+            if (viewX < 0 || viewY < 0 || viewX >= range.Width || viewY >= range.Height)
+                continue;
 
+            if (viewData == null) {
+                viewData = CollectViewData(bundle.AtomManager, bundle.MapManager, centerPos, range);
                 ViewAlgorithm.CalculateVisibility(viewData, ignoreLight);
-
-                for (int x = 0; x < viewData.GetLength(0); x++) {
-                    for (int y = 0; y < viewData.GetLength(1); y++) {
-                        var tile = viewData[x, y];
-                        if (tile == null || tile.IsVisible == false)
-                            continue;
-
-                        if (centerPos.X == eyePos.X + tile.DeltaX && eyePos.Y + tile.DeltaY == centerPos.Y) {
-                            view.Add(new DreamValue(mob));
-                            break;
-                        }
-                    }
-                }
             }
+
+            if (viewData[viewX, viewY]?.IsVisible is true)
+                view.Add(new DreamValue(mob));
         }
 
         return new DreamValue(view);

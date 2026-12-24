@@ -81,7 +81,8 @@ public sealed partial class AtomManager {
             }
         }
 
-        if (filterType?.IsSubtypeOf(_objectTree.Movable) != false) {
+        // Mobs are kept separately, so there are none to find here
+        if (filterType?.IsSubtypeOf(_objectTree.Movable) != false && filterType?.IsSubtypeOf(_objectTree.Mob) is not true) {
             foreach (var movable in _refManager.EnumerateType(RefType.DreamObjectMovable)) {
                 if (filterType == null || movable.IsSubtypeOf(filterType))
                     yield return (DreamObjectMovable)movable;

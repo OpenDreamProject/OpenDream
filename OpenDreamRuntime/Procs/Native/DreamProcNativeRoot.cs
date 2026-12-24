@@ -932,7 +932,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Depth", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_hearers(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) { //TODO: Change depending on center
-        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, true);
+        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, true, false);
     }
 
     [DreamProc("html_decode")]
@@ -1823,7 +1823,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Depth", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_ohearers(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) { //TODO: Change depending on center
-        return DreamProcNativeHelpers.HandleOviewersOhearers(bundle, usr, true);
+        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, true, true);
     }
 
     [DreamProc("orange")]
@@ -1872,7 +1872,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Depth", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_oviewers(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) { //TODO: Change depending on center
-        return DreamProcNativeHelpers.HandleOviewersOhearers(bundle, usr, false);
+        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, false, true);
     }
 
     private static string List2Params(DreamList list) {
@@ -3158,7 +3158,7 @@ internal static class DreamProcNativeRoot {
     [DreamProcParameter("Depth", Type = DreamValueTypeFlag.Float)]
     [DreamProcParameter("Center", Type = DreamValueTypeFlag.DreamObject)]
     public static DreamValue NativeProc_viewers(NativeProc.Bundle bundle, DreamObject? src, DreamObject? usr) { //TODO: Change depending on center
-        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, false);
+        return DreamProcNativeHelpers.HandleViewersHearers(bundle, usr, false, false);
     }
 
     [DreamProc("walk")]

@@ -24,7 +24,6 @@ public sealed partial class DreamMapManager : IDreamMapManager {
     // Set in Initialize
     private ServerAppearanceSystem _appearanceSystem = default!;
     private SharedMapSystem _mapSystem = default!;
-    private EntityLookupSystem _lookupSystem = default!;
 
     public Vector2i Size { get; private set; }
     public int Levels => _levels.Count;
@@ -39,13 +38,11 @@ public sealed partial class DreamMapManager : IDreamMapManager {
     private MapObjectJson _defaultTurf = default!;
 
     private List<DreamMapJson>? _jsonMaps = new();
-    private readonly HashSet<EntityUid> _entityLookupSet = new();
     private readonly Dictionary<DreamObjectDefinition, ImmutableAppearance> _defaultTurfAppearanceCache = new();
 
     public void Initialize() {
         _appearanceSystem = _entitySystemManager.GetEntitySystem<ServerAppearanceSystem>();
         _mapSystem = _entitySystemManager.GetEntitySystem<MapSystem>();
-        _lookupSystem = _entitySystemManager.GetEntitySystem<EntityLookupSystem>();
 
         DreamObjectDefinition worldDefinition = _objectTree.World.ObjectDefinition;
 
@@ -458,16 +455,14 @@ public sealed partial class DreamMapManager : IDreamMapManager {
     }
 
     public IEnumerable<DreamObjectMob> GetMobsInRange((int X, int Y, int Z) loc, int distance) {
-        _entityLookupSet.Clear();
-        _lookupSystem.GetEntitiesInRange(new(loc.Z), new(loc.X, loc.Y), distance, _entityLookupSet);
+        // There are few enough mobs that checking each one is cheaper than an entity lookup, which visits every object in range
+        foreach (var atom in _atomManager.EnumerateAtoms(_objectTree.Mob)) {
+            var mob = (DreamObjectMob)atom;
 
-        foreach (var entity in _entityLookupSet) {
-            if (!_atomManager.TryGetMovableFromEntity(entity, out var movable))
-                continue;
-            if (movable is not DreamObjectMob mob)
-                continue;
-
-            yield return mob;
+            // Mobs inside another movable aren't included
+            if (mob.Loc is DreamObjectTurf turf && turf.Z == loc.Z &&
+                Math.Abs(turf.X - loc.X) <= distance && Math.Abs(turf.Y - loc.Y) <= distance)
+                yield return mob;
         }
     }
 }

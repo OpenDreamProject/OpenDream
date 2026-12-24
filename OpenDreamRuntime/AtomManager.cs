@@ -74,14 +74,16 @@ public sealed partial class AtomManager {
         if (filterType == _objectTree.Atom) // Filtering by /atom is the same as no filter
             filterType = null;
 
-        if (filterType?.IsSubtypeOf(_objectTree.Mob) != false) {
+        // Filtering by /atom/movable includes mobs too
+        if (filterType == _objectTree.Movable || filterType?.IsSubtypeOf(_objectTree.Mob) != false) {
             foreach (var mob in _refManager.EnumerateType(RefType.DreamObjectMob)) {
                 if (filterType == null || mob.IsSubtypeOf(filterType))
                     yield return (DreamObjectMob)mob;
             }
         }
 
-        if (filterType?.IsSubtypeOf(_objectTree.Movable) != false) {
+        // Mobs are kept separately, so there are none to find here
+        if (filterType?.IsSubtypeOf(_objectTree.Movable) != false && filterType?.IsSubtypeOf(_objectTree.Mob) is not true) {
             foreach (var movable in _refManager.EnumerateType(RefType.DreamObjectMovable)) {
                 if (filterType == null || movable.IsSubtypeOf(filterType))
                     yield return (DreamObjectMovable)movable;

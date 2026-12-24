@@ -365,6 +365,7 @@ public class DMCompiler {
             Maps = maps,
             Interface = interfaceFile,
             Types = jsonRep.Item1,
+            ModifiedTypes = DMObjectTree.ModifiedTypes.Count > 0 ? DMObjectTree.ModifiedTypes.ToArray() : null,
             Procs = jsonRep.Item2,
             OptionalErrors = optionalErrors,
         };

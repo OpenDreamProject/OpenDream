@@ -1,4 +1,8 @@
+using System.Linq;
+using System.Text.Json;
+using DMCompiler.Bytecode;
 using DMCompiler.Compiler;
+using DMCompiler.Json;
 using Resource = DMCompiler.DM.Expressions.Resource;
 using DMCompiler.Compiler.DM.AST;
 using DMCompiler.DM.Expressions;
@@ -284,46 +288,20 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                     break;
                 }
 
-                result = new NewPath(Compiler, newPath.Location, path, null,
+                result = new NewPath(Compiler, newPath.Location, path,
                     BuildArgumentList(newPath.Location, newPath.Parameters, inferredPath));
                 break;
-            case DMASTNewModifiedType newModifiedType:
-                if (!ObjectTree.TryGetDMObject(newModifiedType.Type.Value.Path, out var owner)) {
-                    return UnknownReference(newModifiedType.Type.Location, $"Type {newModifiedType.Type.Value.Path} does not exist");
-                }
+            case DMASTNewModifiedType newModifiedType: {
+                var arguments = BuildArgumentList(newModifiedType.Location, newModifiedType.Parameters, inferredPath);
 
-                var typePath = new ConstantTypeReference(newModifiedType.Type.Location, owner);
+                result = BuildModifiedType(newModifiedType.Type) switch {
+                    ConstantModifiedType modifiedType => new NewModifiedType(Compiler, newModifiedType.Location, modifiedType, arguments),
+                    ConstantTypeReference typeReference => new NewPath(Compiler, newModifiedType.Location, typeReference, arguments),
+                    var error => error
+                };
 
-                if (newModifiedType.Type.VarOverrides is null) {
-                    result = new NewPath(Compiler, newModifiedType.Location, typePath, null,
-                        BuildArgumentList(newModifiedType.Location, newModifiedType.Parameters, inferredPath));
-                    break;
-                }
-
-                var failed = false;
-                var overrides = new Dictionary<string, object?>();
-                foreach (var varOverride in newModifiedType.Type.VarOverrides) {
-                    if (!owner.HasLocalVariable(varOverride.Key)) {
-                        return UnknownIdentifier(newModifiedType.Type.Location, varOverride.Key);
-                    }
-
-                    var jsonExpression = BuildExpression(varOverride.Value, inferredPath);
-                    if (!jsonExpression.TryAsJsonRepresentation(Compiler, out var jsonValue)) {
-                        failed = true;
-                        break;
-                    }
-
-                    overrides[varOverride.Key] = jsonValue;
-                }
-
-                if (failed) {
-                    result = BadExpression(WarningCode.BadExpression, newModifiedType.Type.Location, "Expected a constant expression");
-                    break;
-                }
-
-                result = new NewPath(Compiler, newModifiedType.Location, typePath, overrides,
-                    BuildArgumentList(newModifiedType.Location, newModifiedType.Parameters, inferredPath));
                 break;
+            }
             case DMASTNewExpr newExpr:
                 result = new New(Compiler, newExpr.Location,
                     BuildExpression(newExpr.Expression, inferredPath),
@@ -342,7 +320,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
                     break;
                 }
 
-                result = new NewPath(Compiler, newInferred.Location, inferredType, null,
+                result = new NewPath(Compiler, newInferred.Location, inferredType,
                     BuildArgumentList(newInferred.Location, newInferred.Parameters, inferredPath));
                 break;
             case DMASTPreIncrement preIncrement:
@@ -494,10 +472,7 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
             case DMASTConstantResource constResource: return new Resource(Compiler, constant.Location, constResource.Path);
             case DMASTConstantPath constPath: return BuildPath(constant.Location, constPath.Value.Path);
             case DMASTModifiedType constModifiedPath:
-                Compiler.UnimplementedWarning(constant.Location,
-                    "Using modified types in this way is unimplemented, and will just point to the original type");
-
-                return BuildPath(constant.Location, constModifiedPath.Value.Path);
+                return BuildModifiedType(constModifiedPath);
             case DMASTUpwardPathSearch upwardSearch:
                 BuildExpression(upwardSearch.Path).TryAsConstant(Compiler, out var pathExpr);
                 if (pathExpr is not IConstantPath expr)
@@ -534,6 +509,59 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
         }
 
         return new StringFormat(stringFormat.Location, stringFormat.Value, expressions);
+    }
+
+    private DMExpression BuildModifiedType(DMASTModifiedType modifiedType) {
+        var location = modifiedType.Location;
+        var path = modifiedType.Value.Path;
+        if (!ObjectTree.TryGetDMObject(path, out var owner))
+            return UnknownReference(location, $"Type {path} does not exist");
+        if (modifiedType.VarOverrides is null || modifiedType.VarOverrides.Count == 0)
+            return new ConstantTypeReference(location, owner);
+
+        var overrides = new SortedDictionary<string, (DMExpression Value, object? Json)>(StringComparer.Ordinal);
+        foreach (var varOverride in modifiedType.VarOverrides) {
+            if (!owner.HasLocalVariable(varOverride.Key))
+                return UnknownIdentifier(location, varOverride.Key);
+
+            var value = BuildExpression(varOverride.Value);
+            if (!value.TryAsJsonRepresentation(Compiler, out var json))
+                return BadExpression(WarningCode.BadExpression, location, "Expected a constant expression");
+
+            overrides[varOverride.Key] = (value, json);
+        }
+
+        var key = $"{owner.Id}:{JsonSerializer.Serialize(overrides.Select(o => new[] { o.Key, o.Value.Json }))}";
+        if (ObjectTree.TryGetModifiedTypeId(key, out var id))
+            return new ConstantModifiedType(location, owner, id);
+
+        var modifiedTypeJson = new ModifiedTypeJson { Type = owner.Id };
+        DMProc? initProc = null;
+        foreach (var (name, (value, json)) in overrides) {
+            // Compile-time constants are immediately set in the json if not set during runtime by base class
+            if (value.TryAsConstant(Compiler, out _) && !owner.IsRuntimeInitialized(name)) {
+                modifiedTypeJson.Variables ??= new();
+                modifiedTypeJson.Variables[name] = json!;
+                continue;
+            }
+
+            // Otherwise, create/add to an initProc that is basically "src.variable = override" and set it to run on
+            // creation of the modified class
+            if (initProc is null) {
+                initProc = ObjectTree.CreateDMProc(owner, null);
+                initProc.Call(DMReference.SuperProc, DMCallArgumentsType.None, 0);
+            }
+
+            var variable = owner.GetVariable(name)!;
+            var assignment = new Assignment(value.Location, new Field(value.Location, variable, variable.ValType), value);
+
+            initProc.DebugSource(value.Location);
+            assignment.EmitPushValue(new(Compiler, owner, initProc));
+            initProc.Pop();
+        }
+
+        modifiedTypeJson.InitProc = initProc?.Id;
+        return new ConstantModifiedType(location, owner, ObjectTree.AddModifiedType(key, modifiedTypeJson));
     }
 
     private DMExpression BuildPath(Location location, DreamPath path) {

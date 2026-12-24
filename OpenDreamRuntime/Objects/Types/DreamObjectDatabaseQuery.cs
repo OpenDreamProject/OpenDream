@@ -59,6 +59,7 @@ public sealed class DreamObjectDatabaseQuery(DreamObjectDefinition objectDefinit
                 case DreamValue.DreamValueType.DreamType:
                 case DreamValue.DreamValueType.DreamProc:
                 case DreamValue.DreamValueType.Appearance:
+                case DreamValue.DreamValueType.ModifiedType:
                 default:
                     // TODO: support saving BLOBS for icons, if we really want to
                     break;

@@ -1236,6 +1236,11 @@ internal sealed class DMProc {
         WriteTypeId(typeId);
     }
 
+    public void PushModifiedType(int modifiedTypeId) {
+        WriteOpcode(DreamProcOpcode.PushModifiedType);
+        WriteInt(modifiedTypeId);
+    }
+
     public void PushProc(int procId) {
         WriteOpcode(DreamProcOpcode.PushProc);
         WriteProcId(procId);
@@ -1403,6 +1408,10 @@ internal sealed class DMProc {
 
     private void WriteTypeId(int typeId) {
         AnnotatedBytecode.WriteTypeId(typeId, _writerLocation);
+    }
+
+    private void WriteInt(int value) {
+        AnnotatedBytecode.WriteInt(value, _writerLocation);
     }
 
     private void WriteProcId(int procId) {

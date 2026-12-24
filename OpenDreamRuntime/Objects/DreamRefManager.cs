@@ -115,6 +115,8 @@ public sealed partial class DreamRefManager {
             return GetRef(refStr);
         if (value.TryGetValueAsType(out var type))
             return (uint)RefType.DreamType | (uint)type.Id;
+        if (value.TryGetValueAsModifiedType(out var modifiedType))
+            return (uint)RefType.ModifiedType | (uint)modifiedType.Id;
         if (value.TryGetValueAsDreamResource(out var refRsc))
             return (uint)RefType.DreamResource | (uint)refRsc.Id;
         if (value.TryGetValueAsProc(out var proc))
@@ -240,6 +242,10 @@ public sealed partial class DreamRefManager {
             case RefType.DreamType:
                 return _objectTree.Types.Length > refId
                     ? new DreamValue(_objectTree.Types[refId])
+                    : DreamValue.Null;
+            case RefType.ModifiedType:
+                return _objectTree.ModifiedTypes.Length > refId
+                    ? new DreamValue(_objectTree.ModifiedTypes[refId])
                     : DreamValue.Null;
             case RefType.DreamResourceIcon: // Alias of DreamResource for now. TODO: Does this *only* contain icon resources?
             case RefType.DreamResource:
@@ -404,6 +410,7 @@ public enum RefType : uint {
     DreamResource = 0x27000000, //Equivalent to file
     DreamAppearance = 0x3A000000,
     Proc = 0x26000000,
+    ModifiedType = 0x29000000,
     Number = 0x2A000000,
     DreamObjectFilter = 0x53000000,
     DreamObjectAssocList = 0x55000000,

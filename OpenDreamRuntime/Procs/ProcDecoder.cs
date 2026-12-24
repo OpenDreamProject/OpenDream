@@ -167,6 +167,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.JumpIfFalse:
             case DreamProcOpcode.JumpIfTrue:
             case DreamProcOpcode.PushType:
+            case DreamProcOpcode.PushModifiedType:
             case DreamProcOpcode.PushProc:
             case DreamProcOpcode.MassConcatenation:
             case DreamProcOpcode.JumpIfNull:

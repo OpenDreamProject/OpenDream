@@ -517,12 +517,13 @@ public sealed class DreamObjectSavefile : DreamObject {
                         ["type"] = SerializeDreamValue(dreamObject.GetVariable("type"))
                     };
 
+                    var typeDefaults = dreamObject.ObjectDefinition.TreeEntry.ObjectDefinition.Variables;
                     foreach (var key in dreamObject.ObjectDefinition.Variables.Keys) {
                         if((dreamObject.ObjectDefinition.ConstVariables is not null && dreamObject.ObjectDefinition.ConstVariables.Contains(key)) || (dreamObject.ObjectDefinition.TmpVariables is not null && dreamObject.ObjectDefinition.TmpVariables.Contains(key)))
                             continue; //skip const & tmp variables (they're not saved)
 
                         using var objectVarVal = dreamObject.GetVariable(key);
-                        if (dreamObject.ObjectDefinition.Variables[key] == objectVarVal || (objectVarVal.TryGetValueAsDreamObject(out DreamObject? equivTestObject) && equivTestObject != null && equivTestObject.OperatorEquivalent(dreamObject.ObjectDefinition.Variables[key]).IsTruthy()))
+                        if (typeDefaults[key] == objectVarVal || (objectVarVal.TryGetValueAsDreamObject(out DreamObject? equivTestObject) && equivTestObject != null && equivTestObject.OperatorEquivalent(typeDefaults[key]).IsTruthy()))
                             continue; //skip default values - equivalence check used for lists and objects
 
                         objectVars[key] = SerializeDreamValue(objectVarVal);
@@ -548,6 +549,7 @@ public sealed class DreamObjectSavefile : DreamObject {
             // noop
             case DreamValue.DreamValueType.DreamProc:
             case DreamValue.DreamValueType.Appearance:
+            case DreamValue.DreamValueType.ModifiedType:
                 break;
         }
 

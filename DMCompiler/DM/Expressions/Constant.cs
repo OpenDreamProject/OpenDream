@@ -249,6 +249,30 @@ internal class ConstantTypeReference(Location location, DMObject dmObject) : Con
 }
 
 /// <summary>
+/// A type with var overrides
+/// <code>/a/b/c{foo = 1}</code>
+/// </summary>
+internal sealed class ConstantModifiedType(Location location, DMObject baseType, int id) : Constant(location) {
+    public DMObject BaseType { get; } = baseType;
+    public int Id { get; } = id;
+
+    public override void EmitPushValue(ExpressionContext ctx) {
+        ctx.Proc.PushModifiedType(Id);
+    }
+
+    public override bool IsTruthy() => true;
+
+    public override bool TryAsJsonRepresentation(DMCompiler compiler, out object? json) {
+        json = new Dictionary<string, object> {
+            { "type", JsonVariableType.ModifiedType },
+            { "value", Id }
+        };
+
+        return true;
+    }
+}
+
+/// <summary>
 /// A reference to a proc
 /// <code>/datum/proc/foo</code>
 /// </summary>

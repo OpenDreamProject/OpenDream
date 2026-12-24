@@ -1,6 +1,5 @@
 using DMCompiler.Bytecode;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 using DMCompiler.Compiler;
 using DMCompiler.Json;
 
@@ -72,15 +71,13 @@ internal sealed class New(DMCompiler compiler, Location location, DMExpression e
             return;
         }
 
-        ctx.Proc.PushNull();
         expr.EmitPushValue(ctx);
         ctx.Proc.CreateObject(argumentInfo.Type, argumentInfo.StackSize);
     }
 }
 
 // new /x/y/z (...)
-internal sealed class NewPath(DMCompiler compiler, Location location, IConstantPath create,
-    Dictionary<string, object?>? variableOverrides, ArgumentList arguments) : DMExpression(location) {
+internal sealed class NewPath(DMCompiler compiler, Location location, IConstantPath create, ArgumentList arguments) : DMExpression(location) {
     public override DreamPath? Path => (create is ConstantTypeReference typeReference) ? typeReference.Path : null;
     public override DMComplexValueType ValType => Path?.GetAtomType(compiler) ?? DMValueType.Anything;
 
@@ -94,23 +91,10 @@ internal sealed class NewPath(DMCompiler compiler, Location location, IConstantP
                 var newProc = ctx.ObjectTree.GetNewProc(typeReference.Value.Id);
 
                 (argumentsType, stackSize) = arguments.EmitArguments(ctx, newProc);
-                if (variableOverrides is null || variableOverrides.Count == 0) {
-                    ctx.Proc.CreateObjectDirect(typeReference.Value.Id, argumentsType, stackSize);
-                    return;
-                }
-
-                ctx.Proc.PushString(JsonSerializer.Serialize(variableOverrides));
-                ctx.Proc.PushType(typeReference.Value.Id);
-                break;
+                ctx.Proc.CreateObjectDirect(typeReference.Value.Id, argumentsType, stackSize);
+                return;
             case ConstantProcReference procReference: // "new /proc/new_verb(Destination)" is a thing
                 (argumentsType, stackSize) = arguments.EmitArguments(ctx, ctx.ObjectTree.AllProcs[procReference.Value.Id]);
-                if(variableOverrides is not null && variableOverrides.Count > 0) {
-                    ctx.Compiler.Emit(WarningCode.BadExpression, Location, "Cannot add a Var Override to a proc");
-                    ctx.Proc.Error();
-                    return;
-                }
-
-                ctx.Proc.PushNull();
                 ctx.Proc.PushProc(procReference.Value.Id);
                 break;
             default:
@@ -119,6 +103,20 @@ internal sealed class NewPath(DMCompiler compiler, Location location, IConstantP
                 return;
         }
 
+        ctx.Proc.CreateObject(argumentsType, stackSize);
+    }
+}
+
+// new /x/y/z{foo = 1} (...)
+internal sealed class NewModifiedType(DMCompiler compiler, Location location, ConstantModifiedType create, ArgumentList arguments) : DMExpression(location) {
+    public override DreamPath? Path => create.BaseType.Path;
+    public override DMComplexValueType ValType => create.BaseType.Path.GetAtomType(compiler);
+
+    public override void EmitPushValue(ExpressionContext ctx) {
+        var newProc = ctx.ObjectTree.GetNewProc(create.BaseType.Id);
+        var (argumentsType, stackSize) = arguments.EmitArguments(ctx, newProc);
+
+        create.EmitPushValue(ctx);
         ctx.Proc.CreateObject(argumentsType, stackSize);
     }
 }
@@ -593,7 +591,6 @@ internal sealed class NewList(Location location, DMExpression[] parameters) : DM
 
     public override void EmitPushValue(ExpressionContext ctx) {
         foreach (DMExpression parameter in parameters) {
-            ctx.Proc.PushNull();
             parameter.EmitPushValue(ctx);
             ctx.Proc.CreateObject(DMCallArgumentsType.None, 0);
         }

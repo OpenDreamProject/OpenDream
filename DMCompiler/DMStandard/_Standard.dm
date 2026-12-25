@@ -191,6 +191,8 @@ proc/winset(player, control_id, params)
 
 proc/get_dist(atom/Loc1, atom/Loc2) as num
 	if (Loc1 == Loc2) return -1
+	if (istype(Loc1, /image)) Loc1 = Loc1.loc
+	if (istype(Loc2, /image)) Loc2 = Loc2.loc
 	if (!isloc(Loc1) || !isloc(Loc2) || isarea(Loc1) || isarea(Loc2)) return 1#INF
 	if (!Loc1.z || !Loc2.z) return 1#INF // Not on the map
 

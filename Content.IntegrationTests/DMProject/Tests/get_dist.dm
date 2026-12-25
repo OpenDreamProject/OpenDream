@@ -24,6 +24,17 @@
 	holder.loc = null
 	check_dist(item, center, 1#INF, "an item in a mob that's nowhere")
 
+	// An image counts from its loc
+	var/image/I = image(null, center)
+	check_dist(I, center, 0, "an image and its turf")
+	check_dist(I, image(null, center), 0, "two images on one turf")
+	check_dist(I, I, -1, "an image and itself")
+	I.loc = holder
+	check_dist(I, locate(5, 4, 1), 1#INF, "an image on a mob that's nowhere")
+	holder.loc = center
+	check_dist(I, locate(5, 4, 1), 2, "an image on a mob and a turf")
+	check_dist(image(null, null), center, 1#INF, "an image that's nowhere")
+
 	// Areas have no distance
 	var/area/A = center.loc
 	check_dist(A, A, -1, "an area and itself")

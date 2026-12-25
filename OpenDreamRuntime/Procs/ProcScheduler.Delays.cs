@@ -8,7 +8,10 @@ namespace OpenDreamRuntime.Procs;
 public sealed partial class ProcScheduler {
     [Dependency] private IGameTiming _gameTiming = default!;
 
-    private PriorityQueue<DelayTicker, uint> _tickers = new();
+    // Ordered by the tick to wake on (high 32 bits), then by when the delay started (low 32 bits),
+    // because PriorityQueue doesn't keep the order of equal priorities.
+    private readonly PriorityQueue<DelayTicker, ulong> _tickers = new();
+    private uint _delaysStarted;
 
     // This is for deferred tasks that need to fire in the current tick.
     private readonly Queue<TaskCompletionSource> _deferredTasks = new();
@@ -63,7 +66,7 @@ public sealed partial class ProcScheduler {
     /// </summary>
     /// <param name="ticker"></param>
     private void InsertTask(DelayTicker ticker) {
-        _tickers.Enqueue(ticker, ticker.TicksAt);
+        _tickers.Enqueue(ticker, ((ulong)ticker.TicksAt << 32) | _delaysStarted++);
     }
 
     private void UpdateDelays() {
@@ -71,8 +74,9 @@ public sealed partial class ProcScheduler {
             var ticker = _tickers.Peek();
             if(ticker.TicksAt > _gameTiming.CurTick.Value)
                 break; //queue is sorted, so if we hit a ticker that isn't ready, we can stop
-            ticker.TaskCompletionSource.TrySetResult();
             _tickers.Dequeue();
+            ticker.TaskCompletionSource.TrySetResult();
+            ResumeScheduled();
         }
     }
 

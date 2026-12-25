@@ -14,6 +14,9 @@
 	return 0
 
 /proc/RunTest()
+	// Doesn't change what's around it
+	ASSERT(list("a", locate(/datum/locate_target) in 3, "b") ~= list("a", null, "b"))
+
 	ASSERT(LocateIn(null) == 0)
 	ASSERT(LocateIn(3) == 0)
 	ASSERT(LocateIn("text") == 0)

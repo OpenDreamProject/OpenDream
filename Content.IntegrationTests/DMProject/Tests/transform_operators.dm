@@ -29,6 +29,9 @@
 	I.transform = A
 	I.transform *= B
 	check("image transform *= B", I.transform, 39, 54, 78, 54, 75, 108)
+	I.transform = matrix(1, 2, 3, 4, 5, 6)
+	I.transform /= matrix(2, 1, 3, 1, 3, 4)
+	check("image transform /= I", I.transform, -0.2, 0.2, -0.4, 1.4, 1.6, 0.8)
 
 	// A matrix that was read from an atom, or given to it, is a copy
 	var/obj/O = new

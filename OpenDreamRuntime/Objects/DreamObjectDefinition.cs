@@ -50,6 +50,11 @@ public sealed class DreamObjectDefinition {
     public readonly Dictionary<string, int> OverridingProcs = new();
     public Dictionary<string, int>? Verbs;
 
+    /// <summary>
+    /// A map object's edits to variables that <see cref="InitializationProc"/> sets. Applied right after it runs.
+    /// </summary>
+    public Dictionary<string, DreamValue>? InitProcVarOverrides;
+
     // Maps variables from their name to their initial value.
     public readonly Dictionary<string, DreamValue> Variables = new();
     // Maps /static variables from name to their index in the global variable table.
@@ -79,6 +84,8 @@ public sealed class DreamObjectDefinition {
 
         TreeEntry = copyFrom.TreeEntry;
         InitializationProc = copyFrom.InitializationProc;
+        if (copyFrom.InitProcVarOverrides != null)
+            InitProcVarOverrides = new Dictionary<string, DreamValue>(copyFrom.InitProcVarOverrides);
 
         Variables = new Dictionary<string, DreamValue>(copyFrom.Variables);
         GlobalVariables = new Dictionary<string, int>(copyFrom.GlobalVariables);

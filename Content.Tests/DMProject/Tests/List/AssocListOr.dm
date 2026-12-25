@@ -15,7 +15,17 @@
 	L = list("a" = 1, "b") | list("a" = 2, "b" = 3, "c" = 4)
 	ASSERT(L.len == 3)
 	ASSERT(L["a"] == 1)
+	ASSERT(L["b"] == null)
 	ASSERT(L["c"] == 4)
+
+	// Even when it has none
+	L = list("a") | list("a" = 2)
+	ASSERT(L.len == 1)
+	ASSERT(L["a"] == null)
+
+	// Only an alist can have a value for a number
+	L = list("x") | alist(5 = "v")
+	ASSERT(L ~= list("x", 5))
 
 	L = list("x") | list("y")
 	ASSERT(L ~= list("x", "y"))

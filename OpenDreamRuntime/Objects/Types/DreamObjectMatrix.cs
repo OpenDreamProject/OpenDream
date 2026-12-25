@@ -117,21 +117,13 @@ public sealed class DreamObjectMatrix(DreamObjectDefinition objectDefinition) : 
 
     public override DreamValue OperatorMultiply(DreamValue b, DMProcState state) {
         if (b.TryGetValueAsFloat(out float bFloat)) {
-            DreamObjectMatrix output = MakeMatrix(ObjectTree,
-                A * bFloat, B * bFloat, C * bFloat,
-                D * bFloat, E * bFloat, F * bFloat
-            );
+            DreamObjectMatrix output = Copy();
+            ScaleMatrix(output, bFloat, bFloat);
 
             return new DreamValue(output);
         } else if (b.TryGetValueAsDreamObject<DreamObjectMatrix>(out var right)) {
-            DreamObjectMatrix output = MakeMatrix(ObjectTree,
-                right.A * A + right.D * B, // a
-                right.B * A + right.E * B, // b
-                right.C * A + right.F * B + C, // c
-                right.A * D + right.D * E, // d
-                right.B * D + right.E * E, // e
-                right.C * D + right.F * E + F // f
-            );
+            DreamObjectMatrix output = Copy();
+            MultiplyMatrix(output, right);
 
             return new DreamValue(output);
         }
@@ -140,26 +132,51 @@ public sealed class DreamObjectMatrix(DreamObjectDefinition objectDefinition) : 
     }
 
     public override DreamValue OperatorMultiplyRef(DreamValue b, DMProcState state) {
-        return OperatorMultiply(b, state);
+        if (b.TryGetValueAsFloat(out float bFloat)) {
+            ScaleMatrix(this, bFloat, bFloat);
+            IncRef();
+            return new DreamValue(this);
+        } else if (b.TryGetValueAsDreamObject<DreamObjectMatrix>(out var right)) {
+            MultiplyMatrix(this, right);
+            IncRef();
+            return new DreamValue(this);
+        }
+
+        return base.OperatorMultiplyRef(b, state);
     }
 
     public override DreamValue OperatorDivide(DreamValue b, DMProcState state) {
         if (b.TryGetValueAsFloat(out float bFloat)) {
-            DreamObjectMatrix output = MakeMatrix(ObjectTree,
-                    A / bFloat, B / bFloat, C / bFloat,
-                    D / bFloat, E / bFloat, F / bFloat
-                );
-            return new DreamValue(output);
-        } else if(b.TryGetValueAsDreamObject<DreamObjectMatrix>(out var right)) { //matrix divided by matrix isn't a thing, but in BYOND it's apparently multiplication by the inverse, because of course it is
-            var rightCopy = MatrixClone(ObjectTree, right);
-            using var rightCopyDreamValue = new DreamValue(rightCopy);
-            if (!TryInvert(rightCopy))
-                throw new ArgumentException("Matrix does not have a valid inversion for Invert()");
+            DreamObjectMatrix output = Copy();
+            using var outputValue = new DreamValue(output); // Released if the division fails
+            DivideMatrix(output, bFloat);
 
-            return OperatorMultiply(rightCopyDreamValue, state);
+            output.IncRef();
+            return new DreamValue(output);
+        } else if (b.TryGetValueAsDreamObject<DreamObjectMatrix>(out var right)) {
+            DreamObjectMatrix output = Copy();
+            using var outputValue = new DreamValue(output);
+            DivideMatrix(output, right);
+
+            output.IncRef();
+            return new DreamValue(output);
         }
 
         return base.OperatorDivide(b, state);
+    }
+
+    public override DreamValue OperatorDivideRef(DreamValue b, DMProcState state) {
+        if (b.TryGetValueAsFloat(out float bFloat)) {
+            DivideMatrix(this, bFloat);
+            IncRef();
+            return new DreamValue(this);
+        } else if (b.TryGetValueAsDreamObject<DreamObjectMatrix>(out var right)) {
+            DivideMatrix(this, right);
+            IncRef();
+            return new DreamValue(this);
+        }
+
+        return base.OperatorDivideRef(b, state);
     }
 
     public override DreamValue OperatorEquivalent(DreamValue b) {
@@ -242,6 +259,11 @@ public sealed class DreamObjectMatrix(DreamObjectDefinition objectDefinition) : 
 
         newMatrix.InitSpawn(new(args));
         return newMatrix;
+    }
+
+    /// <summary> Makes a basic /matrix with the same values, without calling New(). </summary>
+    private DreamObjectMatrix Copy() {
+        return MakeMatrix(ObjectTree, A, B, C, D, E, F);
     }
 
     /// <summary>
@@ -361,6 +383,29 @@ public sealed class DreamObjectMatrix(DreamObjectDefinition objectDefinition) : 
         lMatrix.D = lA * rD + lD * rE;
         lMatrix.E = lB * rD + lE * rE;
         lMatrix.F = lC * rD + lF * rE + rF;
+    }
+
+    /// <summary> Divides the given matrix by a number. </summary>
+    private static void DivideMatrix(DreamObjectMatrix matrix, float divisor) {
+        if (divisor == 0)
+            throw new DivideByZeroException("Cannot divide matrix by zero");
+
+        matrix.A /= divisor;
+        matrix.B /= divisor;
+        matrix.C /= divisor;
+        matrix.D /= divisor;
+        matrix.E /= divisor;
+        matrix.F /= divisor;
+    }
+
+    /// <summary> Multiplies the first given matrix by the inverse of the other given matrix. </summary>
+    private static void DivideMatrix(DreamObjectMatrix lMatrix, DreamObjectMatrix rMatrix) {
+        var inverse = rMatrix.Copy();
+        using var inverseValue = new DreamValue(inverse);
+        if (!TryInvert(inverse))
+            throw new ArgumentException("Cannot divide by a matrix that can't be inverted");
+
+        MultiplyMatrix(lMatrix, inverse);
     }
     #endregion Helpers
 }

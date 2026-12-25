@@ -1594,6 +1594,8 @@ namespace OpenDreamRuntime.Procs {
 
                     if (proc == null) {
                         //Attempting to call a super proc where there is none will just return null
+                        using (new DMProcState.DMStackArguments(state, argumentInfo)) { } // Takes the arguments off the stack
+
                         state.Push(DreamValue.Null);
                         return ProcStatus.Continue;
                     }
@@ -2294,12 +2296,11 @@ namespace OpenDreamRuntime.Procs {
 
         public static ProcStatus Locate(DMProcState state) {
             using var containerStack = state.Pop();
+            using var value = state.Pop();
             if (!containerStack.TryGetValueAsDreamObject(out var container)) {
                 state.Push(DreamValue.Null);
                 return ProcStatus.Continue;
             }
-
-            using var value = state.Pop();
 
             // Enumerate atoms rather than creating a list of every /atom using WorldContentsList.GetValues()
             if (container is DreamObjectWorld && value.Type != DreamValue.DreamValueType.String) {

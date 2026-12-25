@@ -160,18 +160,22 @@ public class DreamEagerList : DreamList {
 
     public DantomList Union(DreamList other) {
         DantomList newList = new DantomList(ObjectTree.List.ObjectDefinition, Elements.Union(other.CopyKeys()).ToList(), null);
-        if(!(IsAssociative && other.IsAssociative)) {
+        if(!(IsAssociative || other.IsAssociative)) {
             return newList;
         }
 
         Dictionary<DreamValue, DreamValue> ourAssociations = GetTightPairs();
         Dictionary<DreamValue, DreamValue> otherAssociations = other.GetTightPairs();
+        HashSet<DreamValue> ourValues = Elements.ToHashSet();
 
         foreach (DreamValue value in newList.Enumerate()) {
+            if (value.Type == DreamValue.DreamValueType.Float)
+                continue; // An alist can associate a number, but a /list can't
+
             // Existing left pairs win, only values newly contributed by the right list use its association
             if (ourAssociations.TryGetValue(value, out DreamValue leftAssociatedValue))
                 newList.Set(value, leftAssociatedValue);
-            else if (otherAssociations.TryGetValue(value, out DreamValue rightAssociatedValue))
+            else if (!ourValues.Contains(value) && otherAssociations.TryGetValue(value, out DreamValue rightAssociatedValue))
                 newList.Set(value, rightAssociatedValue);
         }
 

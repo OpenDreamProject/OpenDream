@@ -5,6 +5,45 @@
 "P" = (
 /turf/border,
 /area)
+"m" = (
+/obj/map_var_edits/child{
+	id = "none"
+	},
+/obj/map_var_edits{
+	access = null;
+	id = "null"
+	},
+/obj/map_var_edits/child{
+	access = null;
+	id = "null on child"
+	},
+/obj/map_var_edits/child{
+	access = "map";
+	id = "text"
+	},
+/obj/map_var_edits/colored{
+	color = "#ff0000";
+	id = "color"
+	},
+/obj/map_var_edits/sparkly{
+	id = "particles";
+	particles = null
+	},
+/obj/map_var_edits{
+	access = list("map","edit");
+	counted = list("map");
+	id = "list 1"
+	},
+/obj/map_var_edits{
+	access = list("map","edit");
+	id = "list 2"
+	},
+/turf/border/map_var_edits{
+	access = null
+	},
+/area/map_var_edits{
+	access = null
+	})
 
 (1,1,1) = {"
 P
@@ -107,7 +146,7 @@ a
 P
 "}
 (5,1,3) = {"
-P
+m
 P
 P
 P

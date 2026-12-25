@@ -21,6 +21,12 @@ public sealed class MapObjectJson(int type) {
     public int Type { get; set; } = type;
     public Dictionary<string, object?>? VarOverrides { get; set; }
 
+    /// <summary>
+    /// Which of <see cref="VarOverrides"/> are variables that the type's init proc sets, such as lists.
+    /// They must be applied after it runs, or it would replace them with the type's own values.
+    /// </summary>
+    public HashSet<string>? InitProcVarOverrides { get; set; }
+
     public bool AddVarOverride(string varName, object? varValue) {
         VarOverrides ??= new();
         bool contained = VarOverrides.ContainsKey(varName);

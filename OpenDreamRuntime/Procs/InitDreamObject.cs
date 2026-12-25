@@ -97,6 +97,16 @@ internal sealed class InitDreamObjectState(DreamManager dreamManager, DreamObjec
             case Stage.OnObjectCreated: {
                 _stage = Stage.Return;
 
+                // As in BYOND, a map's edits replace what the init proc set, and New() sees the edited values
+                if (src.ObjectDefinition.InitProcVarOverrides is { } mapOverrides) {
+                    // Only this object uses the definition, so the values are its own from now on
+                    src.ObjectDefinition.InitProcVarOverrides = null;
+                    foreach (var (varName, value) in mapOverrides) {
+                        src.SetVariable(varName, value);
+                        value.DecRef();
+                    }
+                }
+
                 using var initArgs = new DreamProcArguments(_arguments.AsSpan(0, _argumentCount));
                 _dreamObject.Initialize(initArgs);
 

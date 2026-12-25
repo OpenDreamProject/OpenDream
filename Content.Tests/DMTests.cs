@@ -171,6 +171,7 @@ public sealed partial class DMTests : ContentUnitTest {
 
     /// <summary>
     /// Runs the procs that a test left sleeping. They'd otherwise wake in a later test, with that test's world loaded.
+    /// Their errors don't fail the test, and one that never stops sleeping will still wake later.
     /// </summary>
     private void FinishSleepers() {
         var tick = _gameTiming.CurTick;
@@ -181,7 +182,6 @@ public sealed partial class DMTests : ContentUnitTest {
             _taskManager.ProcessPendingTasks();
         }
 
-        // What still sleeps is now thousands of ticks away, too far for the later tests to reach
         _gameTiming.CurTick = tick;
     }
 

@@ -8,10 +8,11 @@ namespace OpenDreamRuntime.Procs;
 public sealed partial class ProcScheduler {
     [Dependency] private IGameTiming _gameTiming = default!;
 
-    // Ordered by the tick to wake on (high 32 bits), then by when the delay started (low 32 bits),
+    // Ordered by the tick to wake on, then by when the delay started,
     // because PriorityQueue doesn't keep the order of equal priorities.
-    private readonly PriorityQueue<DelayTicker, ulong> _tickers = new();
-    private uint _delaysStarted;
+    private readonly PriorityQueue<DelayTicker, (uint TicksAt, ulong Started)> _tickers = new();
+    private readonly PriorityQueue<DelayTicker, (uint TicksAt, ulong Started)> _walkTickers = new();
+    private ulong _delaysStarted;
 
     // This is for deferred tasks that need to fire in the current tick.
     private readonly Queue<TaskCompletionSource> _deferredTasks = new();
@@ -54,27 +55,42 @@ public sealed partial class ProcScheduler {
             return defTcs.Task;
         }
 
-        var tcs = new TaskCompletionSource();
+        return InsertTask(_tickers, ticks);
+    }
 
-        InsertTask(new DelayTicker(tcs) { TicksAt = _gameTiming.CurTick.Value + (uint)ticks }); //safe cast because ticks is always positive here
+    /// <summary>
+    /// Create a task that will delay by an amount of game ticks, for <c>walk</c> and the like.
+    /// It ends before any <c>sleep</c> or <c>spawn</c> that ends on the same tick.
+    /// </summary>
+    /// <param name="ticks">
+    /// The amount of ticks until the next step. At least 1.
+    /// </param>
+    public Task CreateWalkDelay(int ticks) {
+        return InsertTask(_walkTickers, ticks);
+    }
+
+    /// <summary>
+    /// Insert a ticker into a queue to maintain sorted order
+    /// </summary>
+    private Task InsertTask(PriorityQueue<DelayTicker, (uint, ulong)> tickers, int ticks) {
+        var tcs = new TaskCompletionSource();
+        var ticker = new DelayTicker(tcs) { TicksAt = _gameTiming.CurTick.Value + (uint)ticks }; //safe cast because ticks is always positive here
+
+        tickers.Enqueue(ticker, (ticker.TicksAt, _delaysStarted++));
         return tcs.Task;
     }
 
-
-    /// <summary>
-    /// Insert a ticker into the queue to maintain sorted order
-    /// </summary>
-    /// <param name="ticker"></param>
-    private void InsertTask(DelayTicker ticker) {
-        _tickers.Enqueue(ticker, ((ulong)ticker.TicksAt << 32) | _delaysStarted++);
+    private void UpdateDelays() {
+        UpdateDelays(_walkTickers);
+        UpdateDelays(_tickers);
     }
 
-    private void UpdateDelays() {
-        while(_tickers.Count > 0) {
-            var ticker = _tickers.Peek();
+    private void UpdateDelays(PriorityQueue<DelayTicker, (uint, ulong)> tickers) {
+        while(tickers.Count > 0) {
+            var ticker = tickers.Peek();
             if(ticker.TicksAt > _gameTiming.CurTick.Value)
                 break; //queue is sorted, so if we hit a ticker that isn't ready, we can stop
-            _tickers.Dequeue();
+            tickers.Dequeue();
             ticker.TaskCompletionSource.TrySetResult();
             ResumeScheduled();
         }

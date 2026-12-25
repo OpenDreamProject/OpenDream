@@ -160,7 +160,7 @@ public class DreamEagerList : DreamList {
 
     public DantomList Union(DreamList other) {
         DantomList newList = new DantomList(ObjectTree.List.ObjectDefinition, Elements.Union(other.CopyKeys()).ToList(), null);
-        if(!(IsAssociative && other.IsAssociative)) {
+        if(!(IsAssociative || other.IsAssociative)) {
             return newList;
         }
 

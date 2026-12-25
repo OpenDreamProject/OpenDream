@@ -4,6 +4,7 @@
 	var/id
 	var/list/access = list("type")
 	var/list/unedited = list("type")
+	var/list/counted = list("type")
 	var/list/seen_by_new
 
 /obj/map_var_edits/New()
@@ -14,6 +15,9 @@
 
 /obj/map_var_edits/colored
 	color = list(1,0,0, 0,1,0, 0,0,1)
+
+/obj/map_var_edits/sparkly
+	particles = new /particles
 
 /turf/border/map_var_edits
 	var/list/access = list("type")
@@ -34,7 +38,7 @@
 		by_id[O.id] = O
 		ASSERT(O.seen_by_new == O.access)
 		ASSERT(O.unedited.len == 1 && O.unedited[1] == "type")
-	ASSERT(by_id.len == 7)
+	ASSERT(by_id.len == 8)
 
 	var/obj/map_var_edits/O = by_id["none"]
 	ASSERT(O.access.len == 1 && O.access[1] == "child")
@@ -46,6 +50,8 @@
 	ASSERT(O.access == "map")
 	O = by_id["color"]
 	ASSERT(O.color == "#ff0000")
+	O = by_id["particles"]
+	ASSERT(isnull(O.particles))
 
 	// Each object gets a list of its own
 	O = by_id["list 1"]
@@ -53,3 +59,7 @@
 	ASSERT(O.access.len == 2 && O.access[1] == "map" && O.access[2] == "edit")
 	O.access += "added"
 	ASSERT(other.access.len == 2)
+
+	// Nothing but the object holds on to it
+	ASSERT(O.counted.len == 1 && O.counted[1] == "map")
+	ASSERT(refcount(O.counted) == 1)

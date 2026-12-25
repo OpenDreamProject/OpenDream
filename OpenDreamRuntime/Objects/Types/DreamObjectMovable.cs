@@ -33,8 +33,8 @@ public class DreamObjectMovable : DreamObjectAtom {
                 return;
 
             if(field is not null) {
-                field.DecRef();
                 field.RemoveOwner(this);
+                field.DecRef();
             }
 
             field = value;

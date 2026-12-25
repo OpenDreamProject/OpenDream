@@ -51,7 +51,8 @@ public sealed class DreamObjectDefinition {
     public Dictionary<string, int>? Verbs;
 
     /// <summary>
-    /// A map object's edits to variables that <see cref="InitializationProc"/> sets. Applied right after it runs.
+    /// A map object's edits to variables that <see cref="InitializationProc"/> sets.
+    /// They're given to the object right after that proc runs, and this is null from then on.
     /// </summary>
     public Dictionary<string, DreamValue>? InitProcVarOverrides;
 
@@ -84,8 +85,6 @@ public sealed class DreamObjectDefinition {
 
         TreeEntry = copyFrom.TreeEntry;
         InitializationProc = copyFrom.InitializationProc;
-        if (copyFrom.InitProcVarOverrides != null)
-            InitProcVarOverrides = new Dictionary<string, DreamValue>(copyFrom.InitProcVarOverrides);
 
         Variables = new Dictionary<string, DreamValue>(copyFrom.Variables);
         GlobalVariables = new Dictionary<string, int>(copyFrom.GlobalVariables);

@@ -137,6 +137,14 @@ public class DreamEagerList : DreamList {
         return DreamValue.Null;
     }
 
+    [MustDisposeResource]
+    public DreamValue GetElement(int key) {
+        var value = Elements[key - 1]; //1-indexed
+
+        value.IncRef();
+        return value;
+    }
+
     public override bool ContainsKey(DreamValue value) {
         var count = Elements.Count;
 

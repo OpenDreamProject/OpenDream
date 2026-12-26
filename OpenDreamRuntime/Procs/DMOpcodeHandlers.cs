@@ -2404,7 +2404,7 @@ namespace OpenDreamRuntime.Procs {
 
                 // Lists can be huge, so avoid copying them
                 if (value.TryGetValueAsDreamObject<DreamEagerList>(out var eagerList) && eagerList.GetLength() is > 0 and var length) {
-                    using var picked = eagerList.GetElement(new DreamValue(state.DreamManager.Random.Next(1, length + 1)));
+                    using var picked = eagerList.GetElement(state.DreamManager.Random.Next(1, length + 1));
 
                     state.Push(picked);
                     return ProcStatus.Continue;

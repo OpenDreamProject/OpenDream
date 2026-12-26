@@ -432,8 +432,7 @@ public sealed class DMProcState : ProcState {
         Result = other.Result;
         Result.IncRef();
 
-        if (_stack.Length < other._stack.Length)
-            _stack = new DreamValue[other._stack.Length];
+        _stack = DreamValuePool.Rent(other._stack.Length);
 
         Array.Copy(other._localVariables, _localVariables, ArgumentCount + _proc.LocalCount);
         for (int i = 0; i < ArgumentCount + _proc.LocalCount; i++)

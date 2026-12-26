@@ -672,18 +672,14 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
         return result;
     }
 
-    private DMFParser? ParseDmfParams(string dmfParams, out Func<bool> checkErrors) {
-        // The server runs these through list2params first, which url-encodes values
-        dmfParams = HttpUtility.UrlDecode(dmfParams);
-        checkErrors = null!;
-
+    public void WinSet(string? controlId, string winsetParams) {
         DMFParser parser;
-        try {
-            var lexer = new DMFLexer(dmfParams);
+        try{
+            var lexer = new DMFLexer(winsetParams);
             parser = new DMFParser(lexer, _serializationManager);
         } catch (Exception e) {
             _sawmill.Error($"Error parsing winset: {e}");
-            return null;
+            return;
         }
 
         bool CheckParserErrors() {
@@ -697,21 +693,10 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
             return true;
         }
 
-        checkErrors = CheckParserErrors;
-        return parser;
-    }
-
-    public void WinSet(string? controlId, string winsetParams) {
-        DMFParser? parser = ParseDmfParams(winsetParams, out var checkParserErrors);
-
-        if (parser == null) {
-            return;
-        }
-
         if (string.IsNullOrEmpty(controlId)) {
             List<DMFWinSet> winSets = parser.GlobalWinSet();
 
-            if (checkParserErrors())
+            if (CheckParserErrors())
                 return;
 
             // id=abc overrides the elements of other winsets without an element
@@ -771,7 +756,7 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
             InterfaceElement? element = FindElementWithId(controlId);
             var attributes = parser.AttributesValues();
 
-            if (checkParserErrors())
+            if (CheckParserErrors())
                 return;
 
             if (element == null && attributes.TryGetValue("parent", out var parentId)) {

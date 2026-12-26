@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using OpenDreamRuntime.Objects;
 using OpenDreamShared.Dream;
@@ -259,6 +260,7 @@ internal static partial class DreamProcNativeHelpers {
 
     /// <param name="ignoreLight">True for hearers() and ohearers()</param>
     /// <param name="excludeCenter">True for oviewers() and ohearers(). Leaves out the center, and any mobs directly inside of it.</param>
+    [SuppressMessage("ReSharper", "InvalidXmlDocComment")]
     public static DreamValue HandleViewersHearers(NativeProc.Bundle bundle, DreamObject? usr, bool ignoreLight, bool excludeCenter) {
         var (center, range) = ResolveViewArguments(bundle.DreamManager, usr as DreamObjectAtom, bundle.Arguments);
 
@@ -271,15 +273,9 @@ internal static partial class DreamProcNativeHelpers {
         var centerPos = bundle.AtomManager.GetAtomPosition(center);
         var distance = Math.Max(range.Width / 2, range.Height / 2);
 
-        // BYOND returns these column by column, from the lowest X and Y, and in contents order within a turf
-        var mobs = bundle.MapManager.GetMobsInRange(centerPos, distance)
-            .OrderBy(mob => ((DreamObjectTurf)mob.Loc!).X)
-            .ThenBy(mob => ((DreamObjectTurf)mob.Loc!).Y)
-            .ThenBy(mob => ((DreamObjectTurf)mob.Loc!).Cell.Movables.IndexOf(mob));
-
         // Sight goes both ways, so what the center can see is also what can see the center
         ViewAlgorithm.Tile?[,]? viewData = null;
-        foreach (var mob in mobs) {
+        foreach (var mob in bundle.MapManager.GetMobsInRange(centerPos, distance)) {
             if (excludeCenter && (mob == center || mob.Loc == center))
                 continue;
 

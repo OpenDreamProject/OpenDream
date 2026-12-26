@@ -49,17 +49,19 @@ public sealed partial class DreamMapManager : IDreamMapManager {
         // Default area
         var defaultArea = worldDefinition.Variables["area"];
         if (!defaultArea.TryGetValueAsType(out var defaultAreaValue) &&
-            defaultArea.TryGetValueAsFloatCoerceNull(out var areaInt) && areaInt == 0) //TODO: Properly handle disabling default area
+            defaultArea.TryGetValueAsFloatCoerceNull(out var areaInt) &&
+            areaInt == 0) //TODO: Properly handle disabling default area
             defaultAreaValue = _objectTree.Area;
-        if(defaultAreaValue?.ObjectDefinition.IsSubtypeOf(_objectTree.Area) is not true)
+        if (defaultAreaValue?.ObjectDefinition.IsSubtypeOf(_objectTree.Area) is not true)
             throw new Exception("bad area");
 
         //Default turf
         var defaultTurf = worldDefinition.Variables["turf"];
         if (!defaultTurf.TryGetValueAsType(out var defaultTurfValue) &&
-            defaultTurf.TryGetValueAsFloatCoerceNull(out var turfInt) && turfInt == 0) //TODO: Properly handle disabling default turf
+            defaultTurf.TryGetValueAsFloatCoerceNull(out var turfInt) &&
+            turfInt == 0) //TODO: Properly handle disabling default turf
             defaultTurfValue = _objectTree.Turf;
-        if(defaultTurfValue?.ObjectDefinition.IsSubtypeOf(_objectTree.Turf) is not true)
+        if (defaultTurfValue?.ObjectDefinition.IsSubtypeOf(_objectTree.Turf) is not true)
             throw new Exception("bad turf");
 
         _defaultArea = new MapObjectJson(defaultAreaValue.Id);
@@ -189,7 +191,8 @@ public sealed partial class DreamMapManager : IDreamMapManager {
 
         if (turf.Cell.Area.Appearance != _appearanceSystem.DefaultAppearance) {
             if (!appearance.Overlays.Contains(turf.Cell.Area.Appearance)) {
-                if (!_turfAreaLookup.TryGetValue((appearance, turf.Cell.Area.Appearance.MustGetId()), out var newAppearance)) {
+                if (!_turfAreaLookup.TryGetValue((appearance, turf.Cell.Area.Appearance.MustGetId()),
+                        out var newAppearance)) {
                     var mutable = appearance.ToMutable();
 
                     mutable.Overlays.Add(turf.Cell.Area.Appearance);
@@ -204,7 +207,7 @@ public sealed partial class DreamMapManager : IDreamMapManager {
         var level = _levels[turf.Z - 1];
         var turfId = appearance.MustGetId();
         var turfPos = new Vector2i(turf.X, turf.Y);
-        level.QueuedTileUpdates.Add( (turfPos, new Tile((int)turfId)) );
+        level.QueuedTileUpdates.Add((turfPos, new Tile((int)turfId)));
         turf.Appearance = appearance;
     }
 
@@ -218,8 +221,9 @@ public sealed partial class DreamMapManager : IDreamMapManager {
         //if an area changes appearance, invalidate the lookup
         _turfAreaLookup.Clear();
         var oldAppearance = area.Appearance;
-        appearance.AppearanceFlags |= AppearanceFlags.ResetColor | AppearanceFlags.ResetAlpha | AppearanceFlags.ResetTransform;
-        area.Appearance  = _appearanceSystem.AddAppearance(appearance);
+        appearance.AppearanceFlags |=
+            AppearanceFlags.ResetColor | AppearanceFlags.ResetAlpha | AppearanceFlags.ResetTransform;
+        area.Appearance = _appearanceSystem.AddAppearance(appearance);
 
         //get all unique turf appearances
         //create the new version of each of those appearances
@@ -227,7 +231,7 @@ public sealed partial class DreamMapManager : IDreamMapManager {
 
         Dictionary<ImmutableAppearance, ImmutableAppearance> oldToNewAppearance = new();
         foreach (var turf in area.Turfs) {
-            if(oldToNewAppearance.TryGetValue(turf.Appearance, out var newAppearance))
+            if (oldToNewAppearance.TryGetValue(turf.Appearance, out var newAppearance))
                 turf.Appearance = newAppearance;
             else {
                 MutableAppearance turfAppearance = _atomManager.MustGetAppearance(turf).ToMutable();
@@ -242,7 +246,7 @@ public sealed partial class DreamMapManager : IDreamMapManager {
             var level = _levels[turf.Z - 1];
             var turfId = newAppearance.MustGetId();
             var turfPos = new Vector2i(turf.X, turf.Y);
-            level.QueuedTileUpdates.Add( (turfPos, new Tile((int)turfId)));
+            level.QueuedTileUpdates.Add((turfPos, new Tile((int)turfId)));
         }
     }
 
@@ -287,7 +291,7 @@ public sealed partial class DreamMapManager : IDreamMapManager {
 
         Size = (newX, newY);
 
-        if(Size.X > oldSize.X || Size.Y > oldSize.Y) {
+        if (Size.X > oldSize.X || Size.Y > oldSize.Y) {
             foreach (Level existingLevel in _levels) {
                 var oldCells = existingLevel.Cells;
 
@@ -454,15 +458,25 @@ public sealed partial class DreamMapManager : IDreamMapManager {
         return _levels[z - 1].Grid.Owner;
     }
 
+    /// <summary>
+    /// Every mob standing on a turf within a square around a location. Mobs inside another movable aren't included.
+    /// Goes column by column from the lowest X and Y, and in contents order within a turf, like BYOND does.
+    /// </summary>
     public IEnumerable<DreamObjectMob> GetMobsInRange((int X, int Y, int Z) loc, int distance) {
-        // There are few enough mobs that checking each one is cheaper than an entity lookup, which visits every object in range
-        foreach (var atom in _atomManager.EnumerateAtoms(_objectTree.Mob)) {
-            var mob = (DreamObjectMob)atom;
+        // Only looks at nearby turfs, so the total number of mobs in the world doesn't matter
+        int maxX = Math.Min(loc.X + distance, Size.X);
+        int maxY = Math.Min(loc.Y + distance, Size.Y);
 
-            // Mobs inside another movable aren't included
-            if (mob.Loc is DreamObjectTurf turf && turf.Z == loc.Z &&
-                Math.Abs(turf.X - loc.X) <= distance && Math.Abs(turf.Y - loc.Y) <= distance)
-                yield return mob;
+        for (int x = Math.Max(loc.X - distance, 1); x <= maxX; x++) {
+            for (int y = Math.Max(loc.Y - distance, 1); y <= maxY; y++) {
+                if (!TryGetCellAt((x, y), loc.Z, out var cell))
+                    continue;
+
+                foreach (var movable in cell.Movables) {
+                    if (movable is DreamObjectMob mob)
+                        yield return mob;
+                }
+            }
         }
     }
 }

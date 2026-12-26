@@ -340,6 +340,10 @@ internal class DMPreprocessorParser(DMCompiler compiler) {
 
                     filePath = Path.Combine(outputDir, filePath);
 
+                    if (Directory.Exists(filePath)) {
+                        return 1.0f;
+                    }
+
                     return File.Exists(filePath) ? 1.0f : 0.0f;
                 }
 

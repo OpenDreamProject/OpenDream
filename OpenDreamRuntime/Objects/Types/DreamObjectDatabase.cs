@@ -37,9 +37,17 @@ public sealed class DreamObjectDatabase(DreamObjectDefinition objectDefinition) 
             Close();
         }
 
-        filename = SanitizeFilename(filename);
+        var directory = Path.GetDirectoryName(filename);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
 
-        _connection = new SqliteConnection($"Data Source={filename};Mode=ReadWriteCreate;Pooling=false");
+        var connectionString = new SqliteConnectionStringBuilder {
+            DataSource = filename,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        };
+
+        _connection = new SqliteConnection(connectionString.ToString());
 
         try {
             _connection.Open();
@@ -48,14 +56,6 @@ public sealed class DreamObjectDatabase(DreamObjectDefinition objectDefinition) 
             Logger.GetSawmill("opendream.db").Error($"Failed to open database {filename} - {exception}");
             return false;
         }
-    }
-
-    private static string SanitizeFilename(string filename) {
-        foreach (var character in Path.GetInvalidFileNameChars()) {
-            filename = filename.Replace(character.ToString(), "");
-        }
-
-        return filename.Replace("=", "").Replace(";", "");
     }
 
     /// <summary>

@@ -174,15 +174,14 @@ internal static partial class DreamProcNativeHelpers {
         return tiles;
     }
 
-    public static DreamList HandleRange(DreamObjectAtom center, ViewRange range, bool includeCenter) {
+    public static DantomList HandleRange(DreamObjectAtom center, ViewRange range, bool includeCenter) {
+        var atomManager = center.ObjectDefinition.AtomManager;
         HashSet<DreamObjectArea> seenAreas = [];
-        DreamList rangeList = center.ObjectDefinition.ObjectTree.CreateList(range.Height * range.Width);
+        DantomList rangeList = center.ObjectDefinition.ObjectTree.CreateList(range.Height * range.Width);
 
         void AddToList(DreamValue value) {
             if(value.TryGetValueAsDreamObject<DreamObjectAtom>(out var atomValue)) {
-                using var appearanceValue = atomValue.GetVariable("appearance");
-                using var appearance = appearanceValue.MustGetValueAsAppearance();
-                if(appearance.Invisibility >= 101)
+                if(atomManager.MustGetAppearance(atomValue).Invisibility >= 101)
                     return;
             }
 
@@ -280,7 +279,7 @@ internal static partial class DreamProcNativeHelpers {
 
         center ??= usr as DreamObjectAtom;
 
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
         if (center == null)
             return new(view);
 
@@ -335,7 +334,7 @@ internal static partial class DreamProcNativeHelpers {
 
         center ??= usr as DreamObjectAtom;
 
-        DreamList view = bundle.ObjectTree.CreateList();
+        DantomList view = bundle.ObjectTree.CreateList();
         if (center == null)
             return new(view);
 
@@ -493,7 +492,7 @@ internal static partial class DreamProcNativeHelpers {
     /// <returns>True if the list was successfully parsed, false if not.</returns>
     public static bool TryParseColorMatrix(DreamList list, out ColorMatrix matrix) {
         matrix = ColorMatrix.Identity;
-        var listArray = list.GetKeys();
+        var listArray = list.CopyKeys();
         try {
             switch (list.GetLength()) {
                 case 0:
@@ -629,6 +628,8 @@ internal static partial class DreamProcNativeHelpers {
     public static string ToBase(int value, int radix) {
         if(radix > 36) {
             throw new ArgumentOutOfRangeException(nameof(radix), "radix is above 36");
+        } else if(radix < 2) {
+            throw new ArgumentOutOfRangeException(nameof(radix), "radix is below 2");
         }
 
         StringBuilder resString = new();

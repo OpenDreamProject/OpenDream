@@ -5,7 +5,7 @@ using OpenDreamRuntime.Procs;
 namespace OpenDreamRuntime.Objects.Types;
 
 /// <summary>
-/// The master type for like-like objects within the engine. Everything from the /list type to atom/var/vis_contents inherits from this type.
+/// The master class for list-like objects within the engine. Everything from the /list type to atom/var/vis_contents inherits from this type.
 /// </summary>
 /// <param name="listDef"></param>
 public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(listDef) {

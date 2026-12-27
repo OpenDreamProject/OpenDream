@@ -1,4 +1,4 @@
 // RETURN TRUE
 /proc/RunTest()
-	animate(null) // Does nothing
-	return TRUE
+	// Does nothing but return null
+	return isnull(animate(null))

@@ -4,6 +4,10 @@ using OpenDreamRuntime.Procs;
 
 namespace OpenDreamRuntime.Objects.Types;
 
+/// <summary>
+/// The master type for like-like objects within the engine. Everything from the /list type to atom/var/vis_contents inherits from this type.
+/// </summary>
+/// <param name="listDef"></param>
 public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(listDef) {
 	public override bool ShouldCallNew => false;
 
@@ -18,7 +22,7 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 	}
 
     /// <summary>
-    /// This takes a zero-index Index and returns the key at that location, if any.
+    /// This takes a one-index Index and returns the key at that location, if any.
     /// </summary>
     [MustDisposeResource]
     public abstract DreamValue GetElement(DreamValue key);

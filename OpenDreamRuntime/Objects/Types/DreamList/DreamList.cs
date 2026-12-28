@@ -259,9 +259,9 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 
     public override DreamValue OperatorOr(DreamValue b, DMProcState state) {
         DantomList listCopy = ToDantomList();
-        using var listCopyValue = new DreamValue(listCopy);
 
-        return listCopy.OperatorOr(b, state);
+        listCopy.OperatorCombine(b, state).DecRef(); // Same as "copy |= b"
+        return new DreamValue(listCopy);
     }
 
     public override DreamValue OperatorCombine(DreamValue b, DMProcState state) {

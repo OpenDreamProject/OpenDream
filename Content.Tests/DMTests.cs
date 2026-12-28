@@ -136,6 +136,7 @@ public sealed partial class DMTests : ContentUnitTest {
 
     private (bool Success, DreamValue? Returned, Exception? except) RunTest() {
         DreamValue? retValue = null;
+        var startTick = _gameTiming.CurTick;
         Task<DreamValue> callTask = null!;
 
         DreamThread.Run("RunTest", async (state) => {
@@ -166,6 +167,7 @@ public sealed partial class DMTests : ContentUnitTest {
         var exception = _dreamMan.LastDMException;
         bool retSuccess = exception == null; // Works because "null == null" is true in this language.
         FinishSleepers();
+        _gameTiming.CurTick = startTick;
         return (retSuccess, retValue, exception);
     }
 

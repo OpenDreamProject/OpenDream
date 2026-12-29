@@ -984,7 +984,7 @@ internal sealed partial class DreamInterfaceManager : IDreamInterfaceManager {
     private void LoadDescriptor(ElementDescriptor descriptor) {
         switch (descriptor) {
             case MacroSetDescriptor macroSetDescriptor:
-                InterfaceMacroSet macroSet = new(macroSetDescriptor, _entitySystemManager, _inputManager, _uiManager);
+                InterfaceMacroSet macroSet = new(macroSetDescriptor, _inputManager, _uiManager);
 
                 MacroSets[macroSet.Id.Value] = macroSet;
                 break;

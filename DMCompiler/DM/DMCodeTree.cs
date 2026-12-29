@@ -125,6 +125,8 @@ internal partial class DMCodeTree {
         Pass(_root);
         Pass(_dmStandardRoot!);
 
+        InheritOverriddenProcs();
+
         // If there exists vars that didn't successfully compile, emit their errors
         foreach (var node in _waitingNodes) {
             if (node is not VarNode varNode) // TODO: If a type or proc fails?

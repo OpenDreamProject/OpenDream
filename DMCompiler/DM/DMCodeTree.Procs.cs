@@ -33,27 +33,6 @@ internal partial class DMCodeTree {
 
             DMProc proc = compiler.DMObjectTree.CreateDMProc(dmObject, procDef);
 
-            if (procDef.IsOverride) {
-                var procs = dmObject.GetProcs(procDef.Name);
-                if (procs != null) {
-                      var parent = compiler.DMObjectTree.AllProcs[procs[0]];
-                      if (parent.Attributes.HasFlag(ProcAttributes.DisableWaitfor))
-                          proc.Attributes |= ProcAttributes.DisableWaitfor;
-                      if (parent.IsVerb) {
-                          proc.IsVerb = true;
-                          proc.VerbSrc = parent.VerbSrc;
-                          proc.VerbRange = parent.VerbRange;
-                          proc.VerbName = parent.VerbName;
-                          proc.VerbCategory = parent.VerbCategory;
-                          proc.VerbDesc = parent.VerbDesc;
-                      }
-
-                      if (parent.IsFinal)
-                          compiler.Emit(WarningCode.FinalOverride, procDef.Location,
-                              $"Proc \"{procDef.Name}()\" is final and cannot be overridden. Final declaration: {parent.Location}");
-                }
-            }
-
             if (dmObject == compiler.DMObjectTree.Root) { // Doesn't belong to a type, this is a global proc
                 if(IsOverride) {
                     compiler.Emit(WarningCode.InvalidOverride, procDef.Location,
@@ -136,5 +115,46 @@ internal partial class DMCodeTree {
 
         node.AddProcsNode().Children.Add(procNode);
         _waitingNodes.Add(procNode);
+    }
+
+    private void InheritOverriddenProcs() {
+        var done = new HashSet<DMObject>();
+        foreach (var dmObject in _compiler.DMObjectTree.AllObjects)
+            InheritOverriddenProcs(dmObject, done);
+    }
+
+    private void InheritOverriddenProcs(DMObject dmObject, HashSet<DMObject> done) {
+        if (!done.Add(dmObject))
+            return;
+        if (dmObject.Parent != null)
+            InheritOverriddenProcs(dmObject.Parent, done);
+
+        foreach (var procs in dmObject.Procs.Values) {
+            for (int i = 0; i < procs.Count; i++) {
+                var proc = _compiler.DMObjectTree.AllProcs[procs[i]];
+                if (!proc.Attributes.HasFlag(ProcAttributes.IsOverride))
+                    continue;
+
+                var parentId = i > 0 ? procs[0] : dmObject.Parent?.GetProcs(proc.Name)?[0];
+                if (parentId is not { } id)
+                    continue;
+
+                var parent = _compiler.DMObjectTree.AllProcs[id];
+                if (parent.Attributes.HasFlag(ProcAttributes.DisableWaitfor))
+                    proc.Attributes |= ProcAttributes.DisableWaitfor;
+                if (parent.IsVerb) {
+                    proc.IsVerb = true;
+                    proc.VerbSrc = parent.VerbSrc;
+                    proc.VerbRange = parent.VerbRange;
+                    proc.VerbName = parent.VerbName;
+                    proc.VerbCategory = parent.VerbCategory;
+                    proc.VerbDesc = parent.VerbDesc;
+                }
+
+                if (parent.IsFinal)
+                    _compiler.Emit(WarningCode.FinalOverride, proc.Location,
+                        $"Proc \"{proc.Name}()\" is final and cannot be overridden. Final declaration: {parent.Location}");
+            }
+        }
     }
 }

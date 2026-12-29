@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -93,8 +94,7 @@ public class DreamEagerList : DreamList {
 
     // Hold on to large lists for reuse later
     protected override void HandleDeletion() {
-        foreach (var value in Elements)
-            value.DecRef();
+        ReleaseContents();
 
         if (Elements.Capacity > DreamManager.ListPoolThreshold && ListPool.Count < DreamManager.ListPoolSize) {
             Elements.Clear();
@@ -102,6 +102,18 @@ public class DreamEagerList : DreamList {
         }
 
         base.HandleDeletion();
+    }
+
+    /// <summary>
+    /// Empties the list. Each value is taken out before it is released, because that can run Del() code that changes this list.
+    /// </summary>
+    protected virtual void ReleaseContents() {
+        while (Elements.Count > 0) {
+            var value = Elements[^1];
+
+            Elements.RemoveAt(Elements.Count - 1);
+            value.DecRef();
+        }
     }
 
     #endregion
@@ -223,8 +235,8 @@ public class DreamEagerList : DreamList {
                 var oldValue = Elements[keyInteger - 1];
 
                 value.IncRef();
-                oldValue.DecRef();
                 Elements[keyInteger - 1] = value;
+                oldValue.DecRef();
             }
         } else {
             if (!ContainsKey(key)) {
@@ -262,11 +274,12 @@ public class DreamEagerList : DreamList {
         if (end == 0 || end > (Elements.Count + 1)) end = Elements.Count + 1;
 
         if (end > start) {
-            for (int i = start; i < end; i++) {
-                Elements[i - 1].DecRef();
-            }
+            var count = end - start;
+            var removed = ArrayPool<DreamValue>.Shared.Rent(count);
 
-            Elements.RemoveRange(start - 1, end - start);
+            Elements.CopyTo(start - 1, removed, 0, count);
+            Elements.RemoveRange(start - 1, count);
+            ReleaseRented(removed, count);
         }
 
         UpdateTracyContentsMemory();

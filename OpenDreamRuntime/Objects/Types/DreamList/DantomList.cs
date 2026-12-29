@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Procs;
@@ -31,12 +32,17 @@ public class DantomList : DreamEagerList {
         UpdateTracyContentsMemory();
     }
 
-    protected override void HandleDeletion() {
-        if (_associativeValues != null)
-            foreach (var assocValue in _associativeValues.Values)
-                assocValue.DecRef();
+    protected override void ReleaseContents() {
+        do {
+            var associativeValues = _associativeValues;
 
-        base.HandleDeletion();
+            _associativeValues = null;
+            if (associativeValues != null)
+                foreach (var assocValue in associativeValues.Values)
+                    assocValue.DecRef();
+
+            base.ReleaseContents();
+        } while (_associativeValues != null); // Del() code can add more
     }
 
     public override IEnumerable<KeyValuePair<DreamValue, DreamValue>> EnumerateLoosePairs() {
@@ -102,8 +108,8 @@ public class DantomList : DreamEagerList {
                 var oldValue = Elements[keyInteger - 1];
 
                 value.IncRef();
-                oldValue.DecRef();
                 Elements[keyInteger - 1] = value;
+                oldValue.DecRef(); // Last, because it can run Del() code that uses this list
             }
         } else {
             if (!ContainsKey(key)) {
@@ -112,11 +118,11 @@ public class DantomList : DreamEagerList {
             }
 
             _associativeValues ??= new Dictionary<DreamValue, DreamValue>(1);
-            if (_associativeValues.TryGetValue(key, out var oldValue))
-                oldValue.DecRef();
+            _associativeValues.TryGetValue(key, out var oldValue);
 
-            _associativeValues[key] = value;
             value.IncRef();
+            _associativeValues[key] = value;
+            oldValue.DecRef();
         }
 
         UpdateTracyContentsMemory();
@@ -126,12 +132,11 @@ public class DantomList : DreamEagerList {
         int valueIndex = Elements.LastIndexOf(value);
 
         if (valueIndex != -1) {
-            if (_associativeValues?.TryGetValue(value, out var associatedValue) is true)  {
-                associatedValue.DecRef();
-                _associativeValues.Remove(value);
-            }
+            DreamValue associatedValue = default;
 
+            _associativeValues?.Remove(value, out associatedValue);
             Elements.RemoveAt(valueIndex);
+            associatedValue.DecRef();
             value.DecRef();
         }
 
@@ -150,22 +155,21 @@ public class DantomList : DreamEagerList {
         };
         if (end == 0 || end > (Elements.Count + 1)) end = Elements.Count + 1;
 
-        if (_associativeValues != null) {
-            for (int i = start; i < end; i++) {
-                var key = Elements[i - 1];
+        if (end > start) {
+            var count = end - start;
+            var removedCount = count;
+            var removed = ArrayPool<DreamValue>.Shared.Rent(IsAssociative ? count * 2 : count);
 
-                if (_associativeValues.Remove(key, out var assocValue)) {
-                    assocValue.DecRef();
+            Elements.CopyTo(start - 1, removed, 0, count);
+            if (IsAssociative) {
+                for (int i = 0; i < count; i++) {
+                    if (_associativeValues!.Remove(removed[i], out var assocValue))
+                        removed[removedCount++] = assocValue;
                 }
             }
-        }
 
-        if (end > start) {
-            for (int i = start; i < end; i++) {
-                Elements[i - 1].DecRef();
-            }
-
-            Elements.RemoveRange(start - 1, end - start);
+            Elements.RemoveRange(start - 1, count);
+            ReleaseRented(removed, removedCount);
         }
 
         UpdateTracyContentsMemory();
@@ -219,9 +223,11 @@ public class DantomList : DreamEagerList {
                         _associativeValues ??= new();
 
                         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(_associativeValues, key, out _);
+                        var oldValue = slot;
+
                         assocValue.IncRef();
-                        slot.DecRef();
                         slot = assocValue;
+                        oldValue.DecRef();
                     }
                 }
             }

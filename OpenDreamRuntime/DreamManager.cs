@@ -271,8 +271,10 @@ public sealed partial class DreamManager {
     }
 
     public void SetGlobal(int id, DreamValue value) {
+        var oldValue = Globals[id];
+
         value.IncRef();
-        Globals[id].Dispose();
         Globals[id] = value;
+        oldValue.DecRef(); // Can run Del() code, which must see the new value
     }
 }

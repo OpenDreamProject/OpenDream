@@ -1,13 +1,8 @@
-// ..() in a proc that has no parent is null, and leaves nothing behind when it's given positional arguments
+// ..(a, b) in a proc that has no parent is null, and doesn't change the expression around it
 
 /datum/foo/proc/f(a, b)
-	for (var/i in 1 to 200)
-		ASSERT(isnull(..(a, b)))
-
-	ASSERT(list("a", ..(a, b), "b") ~= list("a", null, "b"))
-
-	return a + b
+	return list("start", ..(a, b), "end")
 
 /proc/RunTest()
 	var/datum/foo/foo = new
-	ASSERT(foo.f(1, 2) == 3)
+	ASSERT(foo.f(1, 2) ~= list("start", null, "end"))

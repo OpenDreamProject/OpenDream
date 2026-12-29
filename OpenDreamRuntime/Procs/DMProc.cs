@@ -493,11 +493,17 @@ public sealed class DMProcState : ProcState {
                     var status = handler(this);
 
                     if (status != ProcStatus.Continue) {
+                        if (status == ProcStatus.Returned && _stackIndex > 0)
+                            DreamManager.HandleStackNotEmpty(this);
+
                         return status;
                     }
                 }
             }
         }
+
+        if (_stackIndex > 0)
+            DreamManager.HandleStackNotEmpty(this);
 
         return ProcStatus.Returned;
     }

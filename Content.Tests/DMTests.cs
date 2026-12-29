@@ -8,6 +8,7 @@ using DMCompiler.Compiler;
 using NUnit.Framework;
 using OpenDreamRuntime;
 using OpenDreamRuntime.Objects;
+using OpenDreamRuntime.Procs;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.IoC;
 using Robust.Shared.Log;
@@ -27,6 +28,9 @@ public sealed partial class DMTests : ContentUnitTest {
     [Dependency] private DreamObjectTree _objectTree = default!;
     [Dependency] private ITaskManager _taskManager = default!;
 
+    // Every proc that returned with values left on its stack during the current test
+    private readonly List<string> _nonEmptyStacks = new();
+
     [Flags]
     public enum DMTestFlags {
         NoError = 0,        // Should run without errors
@@ -39,6 +43,12 @@ public sealed partial class DMTests : ContentUnitTest {
 
     private void OnException(object? sender, Exception exception) => TestContext.Out.WriteLine(exception);
 
+    private void OnStackNotEmpty(object? sender, DMProcState state) {
+        var (source, line) = state.GetCurrentSource();
+
+        _nonEmptyStacks.Add($"{state.Proc} at {source}:{line} left {string.Join(", ", state.DebugStack().ToArray())}");
+    }
+
     [OneTimeSetUp]
     public void OneTimeSetup() {
         var dmCompiler = new DMCompiler.DMCompiler();
@@ -47,6 +57,7 @@ public sealed partial class DMTests : ContentUnitTest {
         Compile(dmCompiler, InitializeEnvironment);
         _dreamMan.PreInitialize(Path.ChangeExtension(InitializeEnvironment, "json"));
         _dreamMan.OnException += OnException;
+        _dreamMan.OnStackNotEmpty += OnStackNotEmpty;
         Logger.GetSawmill("root").AddHandler(new TestLogHandler());
     }
 
@@ -86,6 +97,7 @@ public sealed partial class DMTests : ContentUnitTest {
             Assert.That(compiledFile is not null && File.Exists(compiledFile), "Failed to compile DM source file");
             Assert.That(_dreamMan.LoadJson(compiledFile), $"Failed to load {compiledFile}");
             _dreamMan.LastDMException = null; // Nuke any exception from a prior test
+            _nonEmptyStacks.Clear();
             _dreamMan.StartWorld();
 
             // DM output must not depend on the host locale, so tests run where the decimal separator is a comma
@@ -116,6 +128,9 @@ public sealed partial class DMTests : ContentUnitTest {
             // Due to how softdels work we need to make sure we clean up /now/.
             GC.Collect();
             _dreamMan.Update();
+
+            Assert.That(_nonEmptyStacks, Is.Empty, "Procs returned with values left on their stack");
+
             Cleanup(compiledFile);
             TestContext.Out.WriteLine($"--- PASS {sourceFile}");
         } finally {

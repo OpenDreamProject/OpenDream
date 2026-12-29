@@ -18,6 +18,12 @@ public class RuntimeBench : RobustIntegrationTest {
     protected ServerIntegrationInstance Server => _sharedServer ??= StartWorld();
     protected DreamObjectTree ObjectTree => Server.ResolveDependency<DreamObjectTree>();
 
+    /// <summary>Stops the shared world, only once every benchmark has run because the engine cannot start again</summary>
+    public static void StopWorld() {
+        _sharedServer?.Stop();
+        _sharedServer?.WaitIdleAsync().Wait();
+    }
+
     private ServerIntegrationInstance StartWorld() {
         var compiler = new DMCompiler.DMCompiler();
         if (!compiler.Compile(new() { Files = [Environment], StoreMessages = true }))

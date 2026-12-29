@@ -20,7 +20,7 @@ public class DreamListBench : RuntimeBench {
     public void DeleteLists() {
         Server.WaitPost(() => {
             foreach (var list in _lists)
-                list?.Delete();
+                list.Delete();
         }).Wait();
     }
 

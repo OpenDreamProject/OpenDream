@@ -33,9 +33,9 @@ public class RuntimeBench : RobustIntegrationTest {
             Options = new ServerOptions { LoadConfigAndUserData = false, LoadContentResources = true },
             ContentStart = true,
             LoadTestAssembly = false,
-            ContentAssemblies = [typeof(OpenDreamShared.EntryPoint).Assembly, typeof(EntryPoint).Assembly]
+            ContentAssemblies = [typeof(OpenDreamShared.EntryPoint).Assembly, typeof(EntryPoint).Assembly],
+            CVarOverrides = { [OpenDreamCVars.JsonPath.Name] = Path.ChangeExtension(Environment, "json") }
         };
-        options.CVarOverrides[OpenDreamCVars.JsonPath.Name] = Path.ChangeExtension(Environment, "json");
 
         var server = StartServer(options);
         server.WaitIdleAsync().Wait();

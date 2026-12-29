@@ -4,6 +4,9 @@ using OpenDreamRuntime.Procs;
 
 namespace OpenDreamRuntime.Objects.Types;
 
+/// <summary>
+///  The /list type.
+/// </summary>
 [Virtual]
 public class DantomList : DreamEagerList {
     public override bool IsAssociative => _associativeValues is { Count: > 0 };

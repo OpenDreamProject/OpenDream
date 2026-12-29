@@ -115,7 +115,7 @@ public sealed class DMProc : DreamProc {
                 nullState = new NullProcState();
             }
 
-            nullState.Initialize(this);
+            nullState.Initialize(this, thread);
             arguments.Dispose();
             return nullState;
         }
@@ -176,7 +176,8 @@ public sealed class NullProcState : ProcState {
         throw new NotImplementedException();
     }
 
-    public void Initialize(DMProc proc) {
+    public void Initialize(DMProc proc, DreamThread thread) {
+        base.Initialize(thread, true);
         _proc = proc;
     }
 
@@ -418,10 +419,8 @@ public sealed class DMProcState : ProcState {
         }
     }
 
-    public DMProcState() { }
-
     /// <remarks>This handles spawn() threads</remarks>
-    private DMProcState(DMProcState other, DreamThread thread) {
+    private void Initialize(DMProcState other, DreamThread thread) {
         base.Initialize(thread, other.WaitFor);
         _proc = other._proc;
         Instance = other.Instance;
@@ -570,7 +569,12 @@ public sealed class DMProcState : ProcState {
     public DreamThread Spawn() {
         var thread = new DreamThread(Proc.ToString());
 
-        var state = new DMProcState(this, thread);
+        // Disposing it adds it to the pool, so it has to come from there too.
+        // The pool would grow with every spawn() otherwise.
+        if (!Pool.TryPop(out var state))
+            state = new DMProcState();
+
+        state.Initialize(this, thread);
         thread.PushProcState(state);
 
         return thread;

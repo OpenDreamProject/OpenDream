@@ -6,6 +6,9 @@ using OpenDreamRuntime.Procs;
 
 namespace OpenDreamRuntime.Objects.Types;
 
+/// <summary>
+/// The parent type for DreamLists that are backed by a live collection contained within the list object itself.
+/// </summary>
 [Virtual]
 public class DreamEagerList : DreamList {
     #region Variables

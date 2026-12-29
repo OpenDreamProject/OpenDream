@@ -21,12 +21,9 @@ public sealed class DreamAssocList(DreamObjectDefinition aListDef, int size) : D
     }
 
     protected override void HandleDeletion() {
-        Cut();
-
-        // Again for what Del() code added meanwhile, but only once: a Del() that always adds something would never let this end
-        Cut();
-
+        // First, so that vars holding this list are already null when releasing its contents runs Del() code
         base.HandleDeletion();
+        Cut();
     }
 
     public override void Set(DreamValue key, DreamValue value, bool allowGrowth = false) {

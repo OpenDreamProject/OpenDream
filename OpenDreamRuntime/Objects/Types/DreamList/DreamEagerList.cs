@@ -94,17 +94,16 @@ public class DreamEagerList : DreamList {
 
     // Hold on to large lists for reuse later
     protected override void HandleDeletion() {
+        var dreamManager = DreamManager; // Can't be reached through a deleted object
+
+        // First, so that vars holding this list are already null when releasing its contents runs Del() code
+        base.HandleDeletion();
         ReleaseContents();
 
-        // Again for what Del() code added meanwhile, but only once: a Del() that always adds something would never let this end
-        ReleaseContents();
-
-        if (Elements.Capacity > DreamManager.ListPoolThreshold && ListPool.Count < DreamManager.ListPoolSize) {
+        if (Elements.Capacity > dreamManager.ListPoolThreshold && ListPool.Count < dreamManager.ListPoolSize) {
             Elements.Clear();
             ListPool.Push(Elements);
         }
-
-        base.HandleDeletion();
     }
 
     /// <summary>

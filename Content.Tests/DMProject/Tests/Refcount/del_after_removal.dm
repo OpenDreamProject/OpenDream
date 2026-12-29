@@ -1,4 +1,5 @@
-// A datum's Del() runs once the list or global that held it no longer does, and can take the datum out of the list again
+// A datum's Del() runs once the list or global that held it no longer does, and can take the datum out of the list again.
+// Vars that hold a deleted list are null by then.
 
 #define CHECK_DELETED(expected, action) \
 	if (events != expected) \
@@ -9,6 +10,7 @@ var/global/list/L
 var/global/alist/A
 var/global/datum/item/G
 var/global/events = ""
+var/global/deleting_list = FALSE
 
 /datum/item
 	var/id
@@ -26,6 +28,8 @@ var/global/events = ""
 	for (var/key in A)
 		if (key == src || A[key] == src)
 			events += "(still in the alist) "
+	if (deleting_list && (L || A))
+		events += "(deleted list not null) "
 	if (L)
 		L -= src
 	if (A)
@@ -66,7 +70,9 @@ var/global/events = ""
 	ASSERT(jointext(L, " ") == "a")
 
 	L = list(new /datum/item("first"), new /datum/item("last"))
+	deleting_list = TRUE
 	del(L)
+	deleting_list = FALSE
 	CHECK_DELETED("last first ", "Deleting a list")
 
 	A = alist("key" = new /datum/item("old"))
@@ -78,7 +84,9 @@ var/global/events = ""
 	CHECK_DELETED("value ", "Cut() on an alist")
 
 	A = alist("key" = new /datum/item("value"))
+	deleting_list = TRUE
 	del(A)
+	deleting_list = FALSE
 	CHECK_DELETED("value ", "Deleting an alist")
 
 	G = new /datum/item("old")

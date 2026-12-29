@@ -141,13 +141,13 @@ public sealed partial class ServerVerbSystem : VerbSystem {
         using (Profiler.BeginZone("Repeating Verbs", color: (uint)Color.OrangeRed.ToArgb())) {
             foreach (var repeatingVerb in _repeatingVerbs) {
                 if (repeatingVerb.Value.Count == 0)
-                    return;
+                    continue;
                 var client = repeatingVerb.Key;
                 var (verbId, srcRef) = repeatingVerb.Value.Last();
 
                 var src = _dreamManager.GetFromClientReference(client, srcRef);
                 if (src == null || !_verbIdToProc.TryGetValue(verbId, out var verb) || !CanExecute(client, src, verb))
-                    return;
+                    continue;
 
                 RunVerb(verb, $"repeating verb {verbId}", src, client);
             }

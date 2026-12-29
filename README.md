@@ -32,6 +32,8 @@ There's 3 main parts: Compiler, Server, and Client:
 
 **Client:** This is only applicable if you built from source, otherwise connect from the [SS14 launcher](https://spacestation14.io/about/nightlies/). Run `OpenDreamClient.exe`. You will be prompted to choose a server address, port, and username. The defaults should work for a locally hosted server.
 
+To inspect compiled DM bytecode, see the [DMDisassembler guide](DMDisassembler/README.md).
+
 ## Building
 
 The first step to building OpenDream is initializing the submodule for the game engine, [Robust Toolbox](https://github.com/space-wizards/RobustToolbox).

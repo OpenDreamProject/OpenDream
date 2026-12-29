@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -20,6 +21,7 @@ public sealed partial class DMTests : ContentUnitTest {
     private const string TestProject = "DMProject";
     private const string InitializeEnvironment = "./environment.dme";
     private const string TestsDirectory = "Tests";
+    private static readonly CultureInfo DecimalCommaCulture = CreateDecimalCommaCulture();
 
     [Dependency] private DreamManager _dreamMan = default!;
     [Dependency] private DreamObjectTree _objectTree = default!;
@@ -86,7 +88,11 @@ public sealed partial class DMTests : ContentUnitTest {
             _dreamMan.LastDMException = null; // Nuke any exception from a prior test
             _dreamMan.StartWorld();
 
+            // DM output must not depend on the host locale, so tests run where the decimal separator is a comma
+            CultureInfo compilerCulture = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = DecimalCommaCulture;
             (bool successfulRun, DreamValue? returned, Exception? exception) = RunTest();
+            CultureInfo.CurrentCulture = compilerCulture;
 
             if (testFlags.HasFlag(DMTestFlags.NoReturn)) {
                 Assert.That(returned.HasValue, Is.False, "proc returned unexpectedly");
@@ -116,6 +122,15 @@ public sealed partial class DMTests : ContentUnitTest {
             // Restore the original CurrentDirectory, since loading a compiled JSON changes it.
             Directory.SetCurrentDirectory(initialDirectory);
         }
+    }
+
+    private static CultureInfo CreateDecimalCommaCulture() {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        culture.NumberFormat.PositiveInfinitySymbol = "∞";
+        culture.NumberFormat.NegativeInfinitySymbol = "-∞";
+        return culture;
     }
 
     private (bool Success, DreamValue? Returned, Exception? except) RunTest() {

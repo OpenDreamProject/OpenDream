@@ -240,7 +240,7 @@ public sealed class ScreenLocation {
 
                 // A normal number
                 default:
-                    if (!float.TryParse(offsetStr, out var offset))
+                    if (!float.TryParse(offsetStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var offset))
                         Sawmill.Error($"Invalid offset {offsetStr} in {coordinate}");
 
                     coordinateResult += offset;

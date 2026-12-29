@@ -1,6 +1,7 @@
 ﻿using OpenDreamRuntime.Objects;
 using OpenDreamRuntime.Objects.Types;
 using DreamValueTypeFlag = OpenDreamRuntime.DreamValue.DreamValueTypeFlag;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -55,7 +56,7 @@ internal static class DreamProcNativeSavefile {
                         result.Append($"{new string('\t', indent)}{key} = \"{primitiveValue.Value.MustGetValueAsString()}\"\n");
                         break;
                     case DreamValue.DreamValueType.Float:
-                        result.Append($"{new string('\t', indent)}{key} = {primitiveValue.Value.MustGetValueAsFloat()}\n");
+                        result.Append($"{new string('\t', indent)}{key} = {primitiveValue.Value.MustGetValueAsFloat().ToString(CultureInfo.InvariantCulture)}\n");
                         break;
                 }
 
@@ -108,7 +109,7 @@ internal static class DreamProcNativeSavefile {
                     case DreamValue.DreamValueType.String:
                         return $"\"{primitiveValue.Value.MustGetValueAsString()}\"";
                     case DreamValue.DreamValueType.Float:
-                        return $"{primitiveValue.Value.MustGetValueAsFloat()}";
+                        return $"{primitiveValue.Value.MustGetValueAsFloat().ToString(CultureInfo.InvariantCulture)}";
                 }
 
                 throw new NotImplementedException($"Unhandled list entry type {listEntry} in ExportTextInternalListFormat()");

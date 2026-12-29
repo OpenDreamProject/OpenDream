@@ -81,6 +81,7 @@ internal partial class DMCodeTree {
                     "sound" => true,
                     "nameof" => true,
                     "filter" => true,
+                    "vector" => true,
                     _ => false
                 },
 

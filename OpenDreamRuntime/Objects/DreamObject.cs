@@ -207,6 +207,9 @@ public class DreamObject {
         return ObjectDefinition.Variables.Keys;
     }
 
+    /// <param name="varName">Name of the variable to attempt to read</param>
+    /// <param name="value">The value of the var if it exists. The caller owns a new reference to it, and must <see cref="DreamValue.DecRef"/> when finished with it.</param>
+    /// <returns>True if the var existed</returns>
     protected virtual bool TryGetVar(string varName, [MustDisposeResource] out DreamValue value) {
         switch (varName) {
             case "type":
@@ -474,6 +477,15 @@ public class DreamObject {
             return result;
 
         throw new InvalidOperationException($"Subtraction cannot be done between {this} and {b}");
+    }
+
+    // Unary -
+    [MustDisposeResource]
+    public virtual DreamValue OperatorNegate(DMProcState state) {
+        if (TryExecuteOperatorOverload(state, "operator-", new DreamProcArguments(), out var result))
+            return result;
+
+        return new DreamValue(0);
     }
 
     // -=

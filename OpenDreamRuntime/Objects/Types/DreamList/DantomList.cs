@@ -33,16 +33,19 @@ public class DantomList : DreamEagerList {
     }
 
     protected override void ReleaseContents() {
-        do {
-            var associativeValues = _associativeValues;
-
-            _associativeValues = null;
-            if (associativeValues != null)
-                foreach (var assocValue in associativeValues.Values)
-                    assocValue.DecRef();
-
+        if (_associativeValues == null) {
             base.ReleaseContents();
-        } while (_associativeValues != null); // Del() code can add more
+            return;
+        }
+
+        var count = Elements.Count + _associativeValues.Count;
+        var removed = ArrayPool<DreamValue>.Shared.Rent(count);
+
+        Elements.CopyTo(removed);
+        _associativeValues.Values.CopyTo(removed, Elements.Count);
+        Elements.Clear();
+        _associativeValues = null;
+        ReleaseRented(removed, count);
     }
 
     public override IEnumerable<KeyValuePair<DreamValue, DreamValue>> EnumerateLoosePairs() {

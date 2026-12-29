@@ -96,6 +96,9 @@ public class DreamEagerList : DreamList {
     protected override void HandleDeletion() {
         ReleaseContents();
 
+        // Again for what Del() code added meanwhile, but only once: a Del() that always adds something would never let this end
+        ReleaseContents();
+
         if (Elements.Capacity > DreamManager.ListPoolThreshold && ListPool.Count < DreamManager.ListPoolSize) {
             Elements.Clear();
             ListPool.Push(Elements);
@@ -105,15 +108,18 @@ public class DreamEagerList : DreamList {
     }
 
     /// <summary>
-    /// Empties the list. Each value is taken out before it is released, because that can run Del() code that changes this list.
+    /// Empties the list, then releases what it held.
     /// </summary>
     protected virtual void ReleaseContents() {
-        while (Elements.Count > 0) {
-            var value = Elements[^1];
+        var count = Elements.Count;
+        if (count == 0)
+            return;
 
-            Elements.RemoveAt(Elements.Count - 1);
-            value.DecRef();
-        }
+        var removed = ArrayPool<DreamValue>.Shared.Rent(count);
+
+        Elements.CopyTo(removed);
+        Elements.Clear();
+        ReleaseRented(removed, count);
     }
 
     #endregion

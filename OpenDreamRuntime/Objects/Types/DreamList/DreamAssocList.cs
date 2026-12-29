@@ -21,8 +21,10 @@ public sealed class DreamAssocList(DreamObjectDefinition aListDef, int size) : D
     }
 
     protected override void HandleDeletion() {
-        while (_pairs.Count > 0) // Del() code can add more
-            Cut();
+        Cut();
+
+        // Again for what Del() code added meanwhile, but only once: a Del() that always adds something would never let this end
+        Cut();
 
         base.HandleDeletion();
     }

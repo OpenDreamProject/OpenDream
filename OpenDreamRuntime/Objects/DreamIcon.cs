@@ -20,6 +20,11 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
     private static readonly ArrayPool<Rgba32> PixelArrayPool = ArrayPool<Rgba32>.Shared;
     private static readonly PngEncoder PngEncoder = new() { TextCompressionThreshold = 0 }; // Always encode the description in a zTXt chunk
 
+    /// <summary>
+    /// BYOND doesn't resize icons to more than this many pixels in either direction
+    /// </summary>
+    private const int MaxFrameSize = 4096;
+
     public int Width, Height;
     public readonly Dictionary<string, IconState> States = new();
 
@@ -102,6 +107,24 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
         if (_cachedDMI != null)
             return _cachedDMI;
 
+        var (dmiImage, newDescription) = RenderFrames();
+
+        using var dmiImageStream = new MemoryStream();
+        var pngTextData = new PngTextData("Description", newDescription.ExportAsText(), null, null);
+        var pngMetadata = dmiImage.Metadata.GetPngMetadata();
+        pngMetadata.TextData.Add(pngTextData);
+
+        dmiImage.SaveAsPng(dmiImageStream, PngEncoder);
+
+        IconResource newResource = resourceManager.CreateIconResource(dmiImageStream.GetBuffer(), dmiImage, newDescription);
+        _cachedDMI = newResource;
+        return _cachedDMI;
+    }
+
+    /// <summary>
+    /// Draw every frame with all the operations applied, without creating a resource for it
+    /// </summary>
+    private (Image<Rgba32> Image, ParsedDMIDescription Description) RenderFrames() {
         if(Width == 0 && Height == 0)
            Width = Height = dreamManager.WorldInstance.IconSize;
 
@@ -144,16 +167,7 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
 
         PixelArrayPool.Return(pixels, clearArray: true);
 
-        using var dmiImageStream = new MemoryStream();
-        var pngTextData = new PngTextData("Description", newDescription.ExportAsText(), null, null);
-        var pngMetadata = dmiImage.Metadata.GetPngMetadata();
-        pngMetadata.TextData.Add(pngTextData);
-
-        dmiImage.SaveAsPng(dmiImageStream, PngEncoder);
-
-        IconResource newResource = resourceManager.CreateIconResource(dmiImageStream.GetBuffer(), dmiImage, newDescription);
-        _cachedDMI = newResource;
-        return _cachedDMI;
+        return (dmiImage, newDescription);
     }
 
     public void ApplyOperation(IDreamIconOperation operation) {
@@ -162,6 +176,167 @@ public sealed class DreamIcon(DreamManager dreamManager, DreamResourceManager re
         // The operation gets applied to every current frame, but not any inserted after this
         _operations.Add( (FrameCount, operation) );
         _cachedDMI = null;
+    }
+
+    /// <summary>
+    /// Resize every frame. Makes pixels bigger without smoothing them, but averages them when shrinking.
+    /// </summary>
+    public void Scale(int width, int height) {
+        if (width is <= 0 or > MaxFrameSize || height is <= 0 or > MaxFrameSize)
+            throw new ArgumentException("bad icon operation");
+
+        var columns = GetScaleWeights(Width, width);
+        var rows = GetScaleWeights(Height, height);
+
+        RedrawFrames(width, height, (src, srcX, srcY, dst, dstX) => {
+            for (int y = 0; y < height; y++) {
+                var dstRow = dst.GetRowSpan(y).Slice(dstX, width);
+                var (firstRow, rowWeights) = rows[y];
+
+                if (width >= Width && height >= Height) { // Nothing to average
+                    var srcRow = src.GetRowSpan(srcY + firstRow).Slice(srcX, Width);
+                    for (int x = 0; x < width; x++)
+                        dstRow[x] = srcRow[columns[x].First];
+                    continue;
+                }
+
+                for (int x = 0; x < width; x++)
+                    dstRow[x] = AveragePixels(src, srcX + columns[x].First, srcY + firstRow, columns[x].Weights, rowWeights);
+            }
+        });
+    }
+
+    private static Rgba32 AveragePixels(PixelAccessor<Rgba32> src, int left, int top, int[] columnWeights, int[] rowWeights) {
+        // The weights of a pixel add up to at most the old width * the old height, so these can't overflow
+        long r = 0, g = 0, b = 0, a = 0, total = 0, visible = 0;
+
+        for (int row = 0; row < rowWeights.Length; row++) {
+            var pixels = src.GetRowSpan(top + row).Slice(left, columnWeights.Length);
+
+            for (int column = 0; column < pixels.Length; column++) {
+                var pixel = pixels[column];
+                long weight = (long)rowWeights[row] * columnWeights[column];
+
+                total += weight;
+                if (pixel.A == 0) // Fully transparent pixels don't affect the color
+                    continue;
+
+                visible += weight;
+                a += pixel.A * weight;
+                r += pixel.R * weight;
+                g += pixel.G * weight;
+                b += pixel.B * weight;
+            }
+        }
+
+        return visible == 0 ? default : new Rgba32((byte)(r / visible), (byte)(g / visible), (byte)(b / visible), (byte)(a / total));
+    }
+
+    /// <summary>
+    /// Cut a rectangle out of every frame. Positions start at 1 in the bottom left corner.
+    /// Anything outside the current bounds becomes transparent.
+    /// </summary>
+    public void Crop(int x1, int y1, int x2, int y2) {
+        if (x1 > x2)
+            (x1, x2) = (x2, x1);
+        if (y1 > y2)
+            (y1, y2) = (y2, y1);
+
+        if ((long)x2 - x1 >= MaxFrameSize || (long)y2 - y1 >= MaxFrameSize)
+            throw new ArgumentException("bad icon operation");
+
+        int width = x2 - x1 + 1, height = y2 - y1 + 1;
+        int left = x1 - 1, top = Height - y2; // The top left corner of the new frame in the old one
+
+        // The part of the new frame that the old one covers
+        int startX = Math.Max(0, -left), endX = Math.Min(width, Width - left);
+        int startY = Math.Max(0, -top), endY = Math.Min(height, Height - top);
+
+        RedrawFrames(width, height, (src, srcX, srcY, dst, dstX) => {
+            if (startX >= endX)
+                return;
+
+            for (int y = startY; y < endY; y++) {
+                src.GetRowSpan(srcY + top + y).Slice(srcX + left + startX, endX - startX)
+                    .CopyTo(dst.GetRowSpan(y)[(dstX + startX)..]);
+            }
+        });
+    }
+
+    /// <summary>
+    /// For every row or column of a scaled frame, get which ones of the original frame it covers and how much of each
+    /// </summary>
+    private static (int First, int[] Weights)[] GetScaleWeights(int oldSize, int newSize) {
+        var result = new (int First, int[] Weights)[newSize];
+
+        for (int i = 0; i < newSize; i++) {
+            if (newSize >= oldSize) {
+                result[i] = ((int)((long)i * oldSize / newSize), [1]);
+                continue;
+            }
+
+            // In units of 1/newSize of an original pixel, so that everything is a whole number
+            long start = (long)i * oldSize, end = start + oldSize;
+            int first = (int)(start / newSize), last = (int)((end - 1) / newSize);
+            var weights = new int[last - first + 1];
+            for (int j = first; j <= last; j++)
+                weights[j - first] = (int)(Math.Min(end, (long)(j + 1) * newSize) - Math.Max(start, (long)j * newSize));
+
+            result[i] = (first, weights);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Draws a frame at a new size. The new image starts out transparent.
+    /// </summary>
+    private delegate void DrawFrameDelegate(PixelAccessor<Rgba32> src, int srcX, int srcY, PixelAccessor<Rgba32> dst, int dstX);
+
+    /// <summary>
+    /// Replace every frame with one of another size
+    /// </summary>
+    private void RedrawFrames(int newWidth, int newHeight, DrawFrameDelegate drawFrame) {
+        int frameCount = FrameCount;
+        if (frameCount == 0) {
+            Width = newWidth;
+            Height = newHeight;
+            return;
+        }
+
+        // The operations up to now were made for the old size, so apply them first
+        var (oldImage, oldDescription) = _cachedDMI != null ? (_cachedDMI.Texture, _cachedDMI.DMI) : RenderFrames();
+        var newImage = new Image<Rgba32>(newWidth * frameCount, newHeight);
+        int frameX = 0;
+
+        States.Clear();
+        foreach (var (stateName, state) in oldDescription.States) {
+            var newState = new IconState();
+
+            foreach (var (direction, frames) in state.Directions) {
+                var newFrames = new List<IconFrame>(frames.Length);
+
+                foreach (var frame in frames) {
+                    int dstX = frameX;
+                    oldImage.ProcessPixelRows(newImage, (src, dst) => drawFrame(src, frame.X, frame.Y, dst, dstX));
+                    newFrames.Add(new IconFrame(newImage, new ParsedDMIFrame {X = dstX, Y = 0, Delay = frame.Delay}, newWidth, newHeight));
+                    frameX += newWidth;
+                }
+
+                newState.Directions.Add(direction, newFrames);
+                newState.Frames = Math.Max(newState.Frames, newFrames.Count);
+            }
+
+            States.Add(stateName, newState);
+        }
+
+        if (_cachedDMI == null) // Nothing else uses it
+            oldImage.Dispose();
+
+        _operations.Clear();
+        _cachedDMI = null;
+        Width = newWidth;
+        Height = newHeight;
     }
 
     public void InsertStates(IconResource icon, DreamValue state, DreamValue dir, DreamValue frame,

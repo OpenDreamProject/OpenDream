@@ -521,10 +521,10 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
 
         var overrides = new SortedDictionary<string, (DMExpression Value, object? Json)>(StringComparer.Ordinal);
         foreach (var varOverride in modifiedType.VarOverrides) {
-            if (!owner.HasLocalVariable(varOverride.Key))
+            if (!owner.HasLocalVariable(varOverride.Key) && !owner.HasGlobalVariable(varOverride.Key))
                 return UnknownIdentifier(location, varOverride.Key);
 
-            var value = BuildExpression(varOverride.Value);
+            var value = BuildExpression(varOverride.Value, owner.GetVariable(varOverride.Key)?.Type);
             if (!value.TryAsJsonRepresentation(Compiler, out var json))
                 return BadExpression(WarningCode.BadExpression, location, "Expected a constant expression");
 
@@ -535,32 +535,26 @@ internal class DMExpressionBuilder(ExpressionContext ctx, DMExpressionBuilder.Sc
         if (ObjectTree.TryGetModifiedTypeId(key, out var id))
             return new ConstantModifiedType(location, owner, id);
 
-        var modifiedTypeJson = new ModifiedTypeJson { Type = owner.Id };
-        DMProc? initProc = null;
-        foreach (var (name, (value, json)) in overrides) {
-            // Compile-time constants are immediately set in the json if not set during runtime by base class
-            if (value.TryAsConstant(Compiler, out _) && !owner.IsRuntimeInitialized(name)) {
-                modifiedTypeJson.Variables ??= new();
-                modifiedTypeJson.Variables[name] = json!;
+        // The overrides are an init proc that is basically "src.variable = override" for each one,
+        // run on creation of the modified type after the base type's init proc
+        var initProc = ObjectTree.CreateDMProc(owner, null);
+        var initContext = new ExpressionContext(Compiler, owner, initProc);
+        var fieldBuilder = new DMExpressionBuilder(initContext);
+
+        initProc.Call(DMReference.SuperProc, DMCallArgumentsType.None, 0);
+        foreach (var (name, (value, _)) in overrides) {
+            var field = fieldBuilder.Create(new DMASTIdentifier(value.Location, name));
+            if (field.TryAsConstant(Compiler, out _)) {
+                Compiler.Emit(WarningCode.WriteToConstant, value.Location, "Cannot write to const var");
                 continue;
             }
 
-            // Otherwise, create/add to an initProc that is basically "src.variable = override" and set it to run on
-            // creation of the modified class
-            if (initProc is null) {
-                initProc = ObjectTree.CreateDMProc(owner, null);
-                initProc.Call(DMReference.SuperProc, DMCallArgumentsType.None, 0);
-            }
-
-            var variable = owner.GetVariable(name)!;
-            var assignment = new Assignment(value.Location, new Field(value.Location, variable, variable.ValType), value);
-
             initProc.DebugSource(value.Location);
-            assignment.EmitPushValue(new(Compiler, owner, initProc));
+            new Assignment(value.Location, field, value).EmitPushValue(initContext);
             initProc.Pop();
         }
 
-        modifiedTypeJson.InitProc = initProc?.Id;
+        var modifiedTypeJson = new ModifiedTypeJson { Type = owner.Id, InitProc = initProc.Id };
         return new ConstantModifiedType(location, owner, ObjectTree.AddModifiedType(key, modifiedTypeJson));
     }
 

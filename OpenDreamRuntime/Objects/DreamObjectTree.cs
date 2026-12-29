@@ -462,22 +462,11 @@ public sealed partial class DreamObjectTree {
 
     private void LoadModifiedTypeFromJson(ModifiedType modifiedType, ModifiedTypeJson jsonModifiedType) {
         var definition = new DreamObjectDefinition(modifiedType.BaseType.ObjectDefinition);
+        var initProc = Procs[jsonModifiedType.InitProc];
 
-        if (jsonModifiedType.Variables != null) {
-            foreach (var jsonVariable in jsonModifiedType.Variables) {
-                using var value = GetDreamValueFromJsonElement(jsonVariable.Value);
-
-                definition.SetVariableDefinition(jsonVariable.Key, value);
-            }
-        }
-
-        if (jsonModifiedType.InitProc != null) {
-            var initProc = Procs[jsonModifiedType.InitProc.Value];
-            if (definition.InitializationProc != null)
-                initProc.SuperProc = Procs[definition.InitializationProc.Value];
-            definition.InitializationProc = jsonModifiedType.InitProc.Value;
-        }
-
+        if (definition.InitializationProc != null)
+            initProc.SuperProc = Procs[definition.InitializationProc.Value];
+        definition.InitializationProc = jsonModifiedType.InitProc;
         modifiedType.ObjectDefinition = definition;
     }
 

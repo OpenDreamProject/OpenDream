@@ -10,6 +10,10 @@
 /datum/saved
 	var/a = 1
 
+/datum/special
+	var/static/shared = 1
+	var/final/locked = 1
+
 /obj/holder
 	var/held = /obj/thing{a = 3}
 
@@ -76,6 +80,22 @@ var/global_held = /obj/thing{a = 4}
 	S["d"] >> D
 	ASSERT(D.type == /datum/saved)
 	ASSERT(D.a == 5)
+
+	var/datum/special/before = new
+	var/X = /datum/special{shared = 2}
+	ASSERT(before.shared == 1)
+	var/datum/special/after = new X
+	ASSERT(after.shared == 2)
+	before.shared = 7
+	new X
+	ASSERT(before.shared == 2)
+
+	var/datum/special/F = new /datum/special{locked = 2}
+	ASSERT(F.locked == 2)
+
+	var/datum/special/tagged = new /datum/special{tag = "modified_type_tag"}
+	ASSERT(tagged.tag == "modified_type_tag")
+	ASSERT(locate("modified_type_tag") == tagged)
 
 	var/caught = FALSE
 	var/value

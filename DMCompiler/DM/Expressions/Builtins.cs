@@ -231,7 +231,7 @@ internal sealed class Rgb(Location location, ArgumentList arguments) : DMExpress
             }
 
             if (constExpr is not Number num) {
-                if (constExpr is not Null) {
+                if (constExpr is not Null || index != 3) {
                     validArgs = false;
                 }
                 values[index] = (name, null);

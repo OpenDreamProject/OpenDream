@@ -43,6 +43,10 @@ namespace OpenDreamRuntime {
             _configManager.OverrideDefault(CVars.GameAutoPauseEmpty, false); // DreamObjectWorld sets this appropriately but we need to keep it disabled til then or it won't be reached
             _configManager.OverrideDefault(CVars.DiscordRichPresenceSecondIconId, "opendream");
             _configManager.SetCVar(CVars.GridSplitting, false); // Grid splitting should never be used
+            // After this many ticks without an ack, RobustToolbox sends a client's next state reliably and counts it as acked.
+            // That only works while it remembers every unacked state, and it remembers 20 (PvsSystem.DirtyBufferSize). Past that
+            // it sends the same changes again every tick, which never ends if they're too big to arrive unreliably.
+            _configManager.OverrideDefault(CVars.NetForceAckThreshold, 19);
             if(string.IsNullOrEmpty(_configManager.GetCVar(OpenDreamCVars.JsonPath))) //if you haven't set the jsonpath cvar, set it to the first valid file path passed as an arg
                 foreach (string arg in Environment.GetCommandLineArgs().Skip(1)) //skip the first element, because it's just the server's exe path
                     if(File.Exists(arg)){

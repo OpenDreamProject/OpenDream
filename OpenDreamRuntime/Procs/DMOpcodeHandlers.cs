@@ -2106,7 +2106,7 @@ namespace OpenDreamRuntime.Procs {
             var values = new (string?, float?)[arguments.Count];
             for (int i = 0; i < argumentsArray.Length; i++) {
                 var arg = argumentsArray[i];
-                var argValue = arg.Value.UnsafeGetValueAsFloat();
+                float? argValue = arg.Value.IsNull ? null : arg.Value.UnsafeGetValueAsFloat();
 
                 if (arg.Key.TryGetValueAsString(out var argName)) {
                     values[i] = (argName, argValue);

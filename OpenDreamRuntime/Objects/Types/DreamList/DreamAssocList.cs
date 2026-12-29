@@ -5,7 +5,7 @@ using OpenDreamRuntime.Procs;
 namespace OpenDreamRuntime.Objects.Types;
 
 /// <summary>
-/// Associative-only alternative to DreamList. Any time a key is added without an explicit value, DreamValue.Null will be implied.
+/// The /alist type. Associative-only alternative to DantomList. Any time a key is added without an explicit value, DreamValue.Null will be implied.
 /// </summary>
 // TODO: An arglist given to New() can be used to initialize an alist with values
 public sealed class DreamAssocList(DreamObjectDefinition aListDef, int size) : DreamList(aListDef) {

@@ -46,8 +46,20 @@ raw
     Does not change the value's text representation in any way; assumes it's already formatted correctly for the purpose. This is similar to as arg but does no escaping and no quotes.
 */
 
-public struct DMFPropertyString(string? value) : IDMFProperty {
-    public string Value = value ?? string.Empty;
+public struct DMFPropertyString : IDMFProperty {
+    public string Value;
+
+    public DMFPropertyString(string? value) {
+        value ??= string.Empty;
+
+        if (value.StartsWith('"') && value.EndsWith('"')) // Values surrounded by quotes get them trimmed
+            Value = value[1..^1];
+        else
+            Value = value;
+
+        // TODO: More comprehensive escape codes
+        Value = Value.Replace("\\\"", "\"");
+    }
 
     public string AsArg() {
         return "\""+AsEscaped()+"\"";

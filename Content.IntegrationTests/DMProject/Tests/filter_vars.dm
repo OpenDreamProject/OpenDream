@@ -71,3 +71,14 @@
 		failures++
 	ASSERT(failures == 2)
 	ASSERT(O.filters[1]:size == 2)
+
+// Setting filters to a list doesn't delete a filter in it while a var still holds it
+/datum/unit_test/filter_vars_held/RunTest()
+	var/dm_filter/held = filter(type="blur", size=1)
+	var/obj/O = new(locate(2,2,1))
+	O.filters = list(held)
+	ASSERT(held)
+
+	var/image/I = new
+	I.filters = list(held)
+	ASSERT(held)

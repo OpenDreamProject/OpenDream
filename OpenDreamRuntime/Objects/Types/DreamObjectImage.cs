@@ -250,6 +250,8 @@ public sealed class DreamObjectImage : DreamObject {
                                 filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
                                 if (filterObject == null)
                                     continue;
+                            } else {
+                                filterObject.IncRef(); // It isn't ours, so balance the DecRef() below
                             }
 
                             _filters.Add(new(filterObject));

@@ -164,6 +164,8 @@ public class DreamObjectAtom(DreamObjectDefinition objectDefinition) : DreamObje
                                 filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
                                 if (filterObject == null)
                                     continue;
+                            } else {
+                                filterObject.IncRef(); // It isn't ours, so balance the DecRef() below
                             }
 
                             Filters.Add(new(filterObject));

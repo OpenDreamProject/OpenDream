@@ -8,7 +8,7 @@ namespace OpenDreamRuntime.Objects.Types;
 public sealed class DreamObjectImage : DreamObject {
     public EntityUid Entity = EntityUid.Invalid;
     public readonly DMISpriteComponent? SpriteComponent;
-    private DreamObject? _loc;
+    private DreamObject? _loc; // BYOND doesn't count this as a reference, so neither do we
     private DreamList _overlays;
     private DreamList _underlays;
     private readonly DreamList _visContents;
@@ -136,7 +136,6 @@ public sealed class DreamObjectImage : DreamObject {
                 newAppearance.Dispose();
                 break;
             case "loc":
-                _loc?.DecRef();
                 value.TryGetValueAsDreamObject(out _loc);
                 break;
             case "overlays": {

@@ -39,8 +39,11 @@ public sealed partial class MacroSetDescriptor : ElementDescriptor {
 [UsedImplicitly]
 public sealed partial class MacroDescriptor : ElementDescriptor {
     [DataField("name")]
-    public DMFPropertyString Name { get; private set; }
+    public DMFPropertyString Name {
+        get;
+        private set => field = new(value.Value.Replace(' ', '+')); // Spaces get replaced with +
+    }
 
     [DataField("command")]
-    public string Command { get; private set; } = default!;
+    public DMFPropertyString Command { get; private set; }
 }

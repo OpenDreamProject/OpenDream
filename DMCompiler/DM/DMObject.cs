@@ -169,6 +169,7 @@ internal sealed class DMObject(DMCompiler compiler, int id, DreamPath path, DMOb
         var init = compiler.DMObjectTree.CreateDMProc(this, null);
         InitializationProc = init.Id;
         init.Call(DMReference.SuperProc, DMCallArgumentsType.None, 0);
+        init.Pop();
 
         foreach (var assignment in InitializationProcAssignments) {
             init.DebugSource(assignment.Assignment.Location);

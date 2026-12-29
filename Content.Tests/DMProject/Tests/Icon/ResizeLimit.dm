@@ -1,5 +1,5 @@
 
-// BYOND caps size to 4096x4096
+// BYOND errors for sizes over 4096x4096
 
 /proc/scale_fails(width, height)
 	var/icon/I = icon('hanoi.dmi', "reddot")
@@ -30,4 +30,3 @@
 	I.Crop(1, 1, 1, 4096)
 	ASSERT(I.Width() == 1)
 	ASSERT(I.Height() == 4096)
-	

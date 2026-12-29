@@ -2167,6 +2167,11 @@ namespace OpenDreamRuntime.Procs {
                 if (!arguments.TryGetValue("Object", out var objArg) && argumentsArray[0].Key == DreamValue.Null)
                     objArg = argumentsArray[0].Value;
 
+                if (argumentsArray.Length == 1 && objArg.IsNull && (arguments.ContainsKey("Object") || argumentsArray[0].Key == DreamValue.Null)) {
+                    state.Push(DreamValue.Null); // animate(null) does nothing; null with other args still errors
+                    return ProcStatus.Continue;
+                }
+
                 bool chainAnim = false;
 
                 if (!objArg.TryGetValueAsDreamObject<DreamObject>(out var obj)) {

@@ -80,6 +80,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
         CachedTexture = null;
         LastRenderedTexture = null;
         DMI = null; //triggers the removal of the onUpdateCallback
+        SizeChanged = null;
         DisposeIcons(Overlays);
         DisposeIcons(Underlays);
     }
@@ -90,7 +91,6 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     /// </summary>
     private void DisposeIcons(List<DreamIcon> icons) {
         foreach (DreamIcon icon in icons) {
-            icon.SizeChanged -= CheckSizeChange;
             icon.Dispose();
         }
 

@@ -77,20 +77,7 @@ internal class DMMacro {
                 List<Token> parameter = parameters[parameterIndex];
 
                 if (token.Type == TokenType.DM_Preproc_ParameterStringify) {
-                    StringBuilder tokenTextBuilder = new StringBuilder();
-
-                    // Use a raw string. Use '#' because that can't appear in an expression.
-                    // this does mean, however, that a '#' inside the string will make the preprocessor dump produce invalid code
-                    tokenTextBuilder.Append("@#");
-                    foreach (Token parameterToken in parameter) {
-                        tokenTextBuilder.Append(parameterToken.Text);
-                    }
-
-                    tokenTextBuilder.Append('#');
-
-                    string tokenText = tokenTextBuilder.ToString();
-                    output.Add(new Token(TokenType.DM_Preproc_ConstantString, tokenText,
-                        Location.Unknown, tokenText.Substring(2, tokenText.Length - 3)));
+                    output.Add(Stringify(parameter));
                 } else {
                     foreach (var parameterToken in parameter) {
                         switch (parameterToken.Type) {
@@ -115,12 +102,18 @@ internal class DMMacro {
                     }
                 }
             } else if (_overflowParameter != null && parameterName == _overflowParameter) {
+                bool stringify = token.Type == TokenType.DM_Preproc_ParameterStringify;
+                List<Token> overflowOutput = stringify ? new() : output;
+
                 for (int i = _overflowParameterIndex; i < parameters.Count; i++) {
-                    output.AddRange(parameters[i]);
+                    overflowOutput.AddRange(parameters[i]);
 
                     if(i < parameters.Count-1)
-                        output.Add(new Token(TokenType.DM_Preproc_Punctuator_Comma, ",", Location.Unknown, null));
+                        overflowOutput.Add(new Token(TokenType.DM_Preproc_Punctuator_Comma, ",", Location.Unknown, null));
                 }
+
+                if (stringify)
+                    output.Add(Stringify(overflowOutput));
             } else {
                 if (token.Type == TokenType.DM_Preproc_ParameterStringify) {
                     output.Add(new Token(TokenType.DM_Preproc_ConstantString, $"@#{parameterName}#",
@@ -132,6 +125,23 @@ internal class DMMacro {
                 }
             }
         }
+    }
+
+    private static Token Stringify(List<Token> tokens) {
+        StringBuilder tokenTextBuilder = new StringBuilder();
+
+        // Use a raw string. Use '#' because that can't appear in an expression.
+        // this does mean, however, that a '#' inside the string will make the preprocessor dump produce invalid code
+        tokenTextBuilder.Append("@#");
+        foreach (Token token in tokens) {
+            tokenTextBuilder.Append(token.Text);
+        }
+
+        tokenTextBuilder.Append('#');
+
+        string tokenText = tokenTextBuilder.ToString();
+        return new Token(TokenType.DM_Preproc_ConstantString, tokenText,
+            Location.Unknown, tokenText.Substring(2, tokenText.Length - 3));
     }
 }
 

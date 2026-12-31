@@ -68,6 +68,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     private Box2? _cachedAABB;
     private bool _textureDirty = true;
     private bool _animationComplete;
+    private bool _disposed;
 
     public DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfaceManager interfaceManager, IGameTiming gameTiming, IClyde clyde, ClientAppearanceSystem appearanceSystem, uint appearanceId,
         AtomDirection? parentDir = null, string? parentIconState = null) : this(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem) {
@@ -75,9 +76,25 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     }
 
     public void Dispose() {
+        _disposed = true;
         CachedTexture = null;
         LastRenderedTexture = null;
         DMI = null; //triggers the removal of the onUpdateCallback
+        SizeChanged = null;
+        DisposeIcons(Overlays);
+        DisposeIcons(Underlays);
+    }
+
+    /// <summary>
+    /// Disposes and removes every icon in <see cref="Overlays"/> or <see cref="Underlays"/>.
+    /// Their DMIs reference them until they're disposed, so only clearing the list would leak them.
+    /// </summary>
+    private void DisposeIcons(List<DreamIcon> icons) {
+        foreach (DreamIcon icon in icons) {
+            icon.Dispose();
+        }
+
+        icons.Clear();
     }
 
     public Texture? GetTexture(DreamViewOverlay viewOverlay, DrawingHandleWorld handle, RendererMetaData iconMetaData, Texture? textureOverride, ClientAppearanceSystem.Flick? flick) {
@@ -469,6 +486,8 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
     }
 
     private void UpdateIcon() {
+        if (_disposed) return; //Disposed while the appearance was loading
+
         DirtyTexture();
 
         if (Appearance == null) {
@@ -480,7 +499,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
             DMI = null;
         } else {
             IoCManager.Resolve<IDreamResourceManager>().LoadResourceAsync<DMIResource>(Appearance.Icon.Value, dmi => {
-                if (dmi.Id != Appearance.Icon) return; //Icon changed while resource was loading
+                if (_disposed || dmi.Id != Appearance.Icon) return; //Disposed or icon changed while resource was loading
                 dmi.OnUpdateCallbacks.Add(DirtyTexture);
                 DMI = dmi;
                 _animationFrame = 0;
@@ -488,7 +507,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
             });
         }
 
-        Overlays.Clear();
+        DisposeIcons(Overlays);
         foreach (var overlayAppearance in Appearance.Overlays) {
             DreamIcon overlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, overlayAppearance.MustGetId(), _direction, _iconState);
             overlay.SizeChanged += CheckSizeChange;
@@ -496,7 +515,7 @@ internal sealed class DreamIcon(RenderTargetPool renderTargetPool, IDreamInterfa
             Overlays.Add(overlay);
         }
 
-        Underlays.Clear();
+        DisposeIcons(Underlays);
         foreach (var underlayAppearance in Appearance.Underlays) {
             DreamIcon underlay = new DreamIcon(renderTargetPool, interfaceManager, gameTiming, clyde, appearanceSystem, underlayAppearance.MustGetId(), _direction, _iconState);
             underlay.SizeChanged += CheckSizeChange;

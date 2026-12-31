@@ -140,6 +140,15 @@ public class DreamEagerList : DreamList {
         return DreamValue.Null;
     }
 
+    /// <param name="key">1-indexed key</param>
+    [MustDisposeResource]
+    public DreamValue GetElement(int key) {
+        var value = Elements[key - 1]; //1-indexed
+
+        value.IncRef();
+        return value;
+    }
+
     public override bool ContainsKey(DreamValue value) {
         var count = Elements.Count;
 

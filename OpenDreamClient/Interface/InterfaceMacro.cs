@@ -64,7 +64,7 @@ internal struct ParsedKeybind {
     public bool IsAny;
     public Key? Key;
 
-    private static readonly Dictionary<string, Key> _keyNameToKey = new() {
+    private static readonly Dictionary<string, Key> KeyNameToKey = new(StringComparer.InvariantCultureIgnoreCase) {
         {"A", Keyboard.Key.A},
         {"B", Keyboard.Key.B},
         {"C", Keyboard.Key.C},
@@ -170,99 +170,23 @@ internal struct ParsedKeybind {
         {"Capslock", Keyboard.Key.CapsLock},
     };
 
-    private static readonly Dictionary<string, string> _upperKeyToByond = new() {
-        {"NUMPAD0", "Numpad0"},
-        {"NUMPAD1", "Numpad1"},
-        {"NUMPAD2", "Numpad2"},
-        {"NUMPAD3", "Numpad3"},
-        {"NUMPAD4", "Numpad4"},
-        {"NUMPAD5", "Numpad5"},
-        {"NUMPAD6", "Numpad6"},
-        {"NUMPAD7", "Numpad7"},
-        {"NUMPAD8", "Numpad8"},
-        {"NUMPAD9", "Numpad9"},
-        {"NORTH", "North"},
-        {"SOUTH", "South"},
-        {"EAST", "East"},
-        {"WEST", "West"},
-        {"NORTHWEST", "Northwest"},
-        {"SOUTHWEST", "Southwest"},
-        {"NORTHEAST", "Northeast"},
-        {"SOUTHEAST", "Southeast"},
-        //{"Center", "Center"},
-        {"RETURN", "Return"},
-        {"ESCAPE", "Escape"},
-        {"TAB", "Tab"},
-        {"SPACE", "Space"},
-        {"BACK", "Back"},
-        {"INSERT", "Insert"},
-        {"DELETE", "Delete"},
-        {"PAUSE", "Pause"},
-        //{"SNAPSHOT", "Snapshot"},
-        {"LWIN", "LWin"},
-        {"RWIN", "RWin"},
-        //{"APPS", "Apps"},
-        {"MULTIPLY", "Multiply"},
-        {"ADD", "Add"},
-        {"SUBTRACT", "Subtract"},
-        {"DIVIDE", "Divide"},
-        {"DECIMAL", "Decimal"},
-        {"SHIFT", "Shift"},
-        {"CTRL", "Ctrl"},
-        {"ALT", "Alt"},
-        {"SCROLL", "Scroll"},
-        {"CAPSLOCK", "Capslock"},
-        //{"NUMLOCK", "Numlock"},
-        //{"SEPARATOR", "Separator"},
-        //{"VOLUMEMUTE", "VolumeMute"},
-        //{"VOLUMEUP", "VolumeUp"},
-        //{"VOLUMEDOWN", "VolumeDown"},
-        //{"MEDIAPLAYPAUSE", "MediaPlayPause"},
-        //{"MEDIANEXT", "MediaNext"},
-        //{"MEDIAPREV", "MediaPrev"},
-        //{"GAMEPADFACE1", "GamepadFace1"},
-        //{"GAMEPADFACE2", "GamepadFace2"},
-        //{"GAMEPADFACE3", "GamepadFace3"},
-        //{"GAMEPADFACE4", "GamepadFace4"},
-        //{"GAMEPADL1", "GamepadL1"},
-        //{"GAMEPADR1", "GamepadR1"},
-        //{"GAMEPADL2", "GamepadL2"},
-        //{"GAMEPADR2", "GamepadR2"},
-        //{"GAMEPADSELECT", "GamepadSelect"},
-        //{"GAMEPADSTART", "GamepadStart"},
-        //{"GAMEPADL3", "GamepadL3"},
-        //{"GAMEPADR3", "GamepadR3"},
-        //{"GAMEPADUP", "GamepadUp"},
-        //{"GAMEPADDOWN", "GamepadDown"},
-        //{"GAMEPADLEFT", "GamepadLeft"},
-        //{"GAMEPADRIGHT", "GamepadRight"},
-        //{"GAMEPADUPLEFT", "GamepadUpLeft"},
-        //{"GAMEPADUPRIGHT", "GamepadUpRight"},
-        //{"GAMEPADDOWNLEFT", "GamepadDownLeft"},
-        //{"GAMEPADDOWNRIGHT", "GamepadDownRight"},
-    };
+    private static Dictionary<Key, string>? _keyToKeyName;
 
-    public static string UpperKeyToByond(string key) {
-        return _upperKeyToByond.GetValueOrDefault(key, key);
-    }
-
-    private static Dictionary<Key, string>? keyToKeyName;
-
-    public static Key KeyNameToKey(string key) {
-        return _keyNameToKey.GetValueOrDefault(key, Keyboard.Key.Unknown);
+    public static Key GetKey(string keyName) {
+        return KeyNameToKey.GetValueOrDefault(keyName, Keyboard.Key.Unknown);
     }
 
     public static string? KeyToKeyName(Key key) {
-        if (keyToKeyName == null) {
-            keyToKeyName = new Dictionary<Key, string>();
-            foreach (KeyValuePair<string, Key> entry in _keyNameToKey) {
-                keyToKeyName[entry.Value] = entry.Key;
+        if (_keyToKeyName == null) {
+            _keyToKeyName = new Dictionary<Key, string>();
+            foreach (KeyValuePair<string, Key> entry in KeyNameToKey) {
+                _keyToKeyName[entry.Value] = entry.Key;
             }
 
-            keyToKeyName[Keyboard.Key.NumpadEnter] = "Return"; // Byond maps both to just "Return"...
+            _keyToKeyName[Keyboard.Key.NumpadEnter] = "Return"; // Byond maps both to just "Return"...
         }
 
-        return keyToKeyName.GetValueOrDefault(key);
+        return _keyToKeyName.GetValueOrDefault(key);
     }
 
     public static ParsedKeybind Parse(string keybind) {
@@ -271,35 +195,34 @@ internal struct ParsedKeybind {
         bool foundKey = false;
         string[] parts = keybind.ToUpperInvariant().Split('+');
         foreach (string part in parts) {
-            string key = UpperKeyToByond(part);
-            switch (key) {
+            switch (part.ToUpperInvariant()) {
                 case "UP":
                     parsed.Up = true;
                     break;
                 case "REP":
                     parsed.Rep = true;
                     break;
-                case "Shift": // Technically as a modifier it should be in caps
+                case "SHIFT":
                     parsed.Shift = true;
                     break;
-                case "Ctrl": // Technically as a modifier it should be in caps
+                case "CTRL":
                     parsed.Ctrl = true;
                     break;
-                case "Alt": // Technically as a modifier it should be in caps
+                case "ALT":
                     parsed.Alt = true;
                     break;
                 default:
-                    if (key == "ANY") {
+                    if (part == "ANY") {
                         parsed.IsAny = true;
                     } else {
-                        parsed.Key = KeyNameToKey(key);
+                        parsed.Key = GetKey(part);
                         if (parsed.Key == Keyboard.Key.Unknown) {
-                            throw new Exception($"Invalid keybind part: {key}");
+                            throw new Exception($"Invalid keybind part: {part}");
                         }
                     }
 
                     if (foundKey) {
-                        throw new Exception($"Duplicate key in keybind: {key}");
+                        throw new Exception($"Duplicate key in keybind: {part}");
                     }
 
                     foundKey = true;
@@ -309,18 +232,19 @@ internal struct ParsedKeybind {
 
         // If we haven't found a key and the first part is a modifier, treat it as the keybind instead of a modifier
         if (!foundKey) {
-            string key = UpperKeyToByond(parts[0]);
-            switch (key) {
-                case "Shift":
-                    parsed.Key = KeyNameToKey(key);
+            string key = parts[0];
+
+            switch (key.ToUpperInvariant()) {
+                case "SHIFT":
+                    parsed.Key = GetKey(key);
                     parsed.Shift = false;
                     break;
-                case "Ctrl":
-                    parsed.Key = KeyNameToKey(key);
+                case "CTRL":
+                    parsed.Key = GetKey(key);
                     parsed.Ctrl = false;
                     break;
-                case "Alt":
-                    parsed.Key = KeyNameToKey(key);
+                case "ALT":
+                    parsed.Key = GetKey(key);
                     parsed.Alt = false;
                     break;
             }

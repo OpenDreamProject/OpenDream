@@ -34,12 +34,7 @@ public sealed class DreamObjectTurf : DreamObjectAtom {
 
         ObjectDefinition = objectDefinition;
 
-        if (Variables != null) {
-            foreach (var varValue in Variables.Values)
-                varValue.DecRef();
-
-            Variables?.Clear();
-        }
+        Variables.Clear();
 
         Initialize(new());
     }

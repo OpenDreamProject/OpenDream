@@ -247,12 +247,16 @@ namespace OpenDreamRuntime.Procs {
                         state.Proc.AtomManager.UpdateAppearance(atom, appearance => {
                             state.Proc.VerbSystem.RegisterVerb(proc);
 
-                            appearance.Verbs.Add(proc.VerbId!.Value);
+                            if (!appearance.Verbs.Contains(proc.VerbId!.Value))
+                                appearance.Verbs.Add(proc.VerbId.Value);
                         });
                     } else if (destination.TryGetValueAsDreamObject<DreamObjectClient>(out var client)) {
                         client.ClientVerbs.Add(val);
+                    } else if (!destination.IsNull) {
+                        throw new DMException("Invalid location in new/verb(location).");
                     }
 
+                    state.Push(val);
                     return ProcStatus.Continue;
                 } else {
                     ThrowCannotCreateObjectFromInvalid(val);

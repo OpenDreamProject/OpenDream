@@ -548,6 +548,7 @@ public sealed class DreamObjectSavefile : DreamObject {
             // noop
             case DreamValue.DreamValueType.DreamProc:
             case DreamValue.DreamValueType.Appearance:
+            case DreamValue.DreamValueType.ModifiedType:
                 break;
         }
 

@@ -25,7 +25,8 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
         DreamObject   = 4,
         DreamType     = 5,
         DreamProc     = 6,
-        Appearance    = 7
+        Appearance    = 7,
+        ModifiedType  = 8
         // @formatter:on
     }
 
@@ -38,7 +39,8 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
         DreamObject   = 1 << (DreamValueType.DreamObject   - 1),
         DreamType     = 1 << (DreamValueType.DreamType     - 1),
         DreamProc     = 1 << (DreamValueType.DreamProc     - 1),
-        Appearance    = 1 << (DreamValueType.Appearance    - 1)
+        Appearance    = 1 << (DreamValueType.Appearance    - 1),
+        ModifiedType  = 1 << (DreamValueType.ModifiedType  - 1)
         // @formatter:on
     }
 
@@ -114,6 +116,11 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
     public DreamValue(MutableAppearance appearance) {
         Type = DreamValueType.Appearance;
         _refValue = appearance;
+    }
+
+    public DreamValue(ModifiedType modifiedType) {
+        Type = DreamValueType.ModifiedType;
+        _refValue = modifiedType;
     }
 
     public bool IsNull {
@@ -380,6 +387,17 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
         throw new InvalidCastException("Value " + this + " was not the expected type of Appearance");
     }
 
+    public readonly bool TryGetValueAsModifiedType([NotNullWhen(true)] out ModifiedType? modifiedType) {
+        if (Type == DreamValueType.ModifiedType) {
+            modifiedType = Unsafe.As<ModifiedType>(_refValue)!;
+
+            return true;
+        }
+
+        modifiedType = null;
+        return false;
+    }
+
     public bool IsTruthy() {
         switch (Type) {
             case DreamValueType.DreamObject: {
@@ -395,6 +413,7 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
             case DreamValueType.DreamType:
             case DreamValueType.DreamProc:
             case DreamValueType.Appearance:
+            case DreamValueType.ModifiedType:
                 return true;
             default:
                 return false;
@@ -454,6 +473,7 @@ public struct DreamValue : IDisposable, IEquatable<DreamValue> {
                 return dreamObject?.GetDisplayName(StringFormatEncoder.FormatSuffix.StringifyWithArticle, state) ?? string.Empty;
             }
             case DreamValueType.Appearance:
+            case DreamValueType.ModifiedType:
                 return string.Empty;
             case 0:
                 return "<Uninitialized DreamValue>";

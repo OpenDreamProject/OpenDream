@@ -444,7 +444,13 @@ public sealed partial class DreamMapManager : IDreamMapManager {
                 if (definition.HasVariable(varOverride.Key)) {
                     using var overrideValue = _objectTree.GetDreamValueFromJsonElement(varOverride.Value);
 
-                    definition.Variables[varOverride.Key] = overrideValue;
+                    if (mapObject.InitProcVarOverrides?.Contains(varOverride.Key) is true) {
+                        definition.InitProcVarOverrides ??= new();
+                        definition.InitProcVarOverrides[varOverride.Key] = overrideValue;
+                    } else {
+                        definition.Variables[varOverride.Key] = overrideValue;
+                    }
+
                     overrideValue.IncRef();
                 }
             }

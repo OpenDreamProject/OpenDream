@@ -80,6 +80,11 @@ internal sealed class DMMParser(DMCompiler compiler, DMLexer lexer, int zOffset)
                         else if (!mapObject.AddVarOverride(varOverride.VarName, valueJson))
                             Compiler.ForcedWarning(statement.Location, $"Duplicate var override '{varOverride.VarName}' in DMM on type {objectType.Path}");
 
+                        if (type?.IsRuntimeInitialized(varOverride.VarName) is true) {
+                            mapObject.InitProcVarOverrides ??= new();
+                            mapObject.InitProcVarOverrides.Add(varOverride.VarName);
+                        }
+
                         CurrentPath = DreamPath.Root;
                         statement = Check(TokenType.DM_Semicolon) ? Statement() : null;
                     }

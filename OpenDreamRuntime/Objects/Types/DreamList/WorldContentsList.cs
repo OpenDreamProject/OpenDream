@@ -45,6 +45,10 @@ public sealed class WorldContentsList(DreamObjectDefinition listDef, AtomManager
         return atomManager.AtomCount;
     }
 
+    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
+        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
+    }
+
     public override bool ContainsKey(DreamValue value) {
         // world.contents is a list of every atom that exists,
         // so this should be equivalent across the board

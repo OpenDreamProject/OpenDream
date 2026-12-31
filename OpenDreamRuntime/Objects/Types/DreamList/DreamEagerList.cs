@@ -120,7 +120,7 @@ public class DreamEagerList : DreamList {
         return [..Elements];
     }
 
-    protected override List<DreamValue> GetKeysCollection() {
+    public override List<DreamValue> GetKeysCollection() {
         return Elements;
     }
 
@@ -162,7 +162,7 @@ public class DreamEagerList : DreamList {
     }
 
     public DantomList Union(DreamList other) {
-        DantomList newList = new DantomList(ObjectTree.List.ObjectDefinition, Elements.Union(other.CopyKeys()).ToList(), null);
+        DantomList newList = new DantomList(ObjectTree.List.ObjectDefinition, Elements.Union(other.GetKeysCollection()).ToList(), null);
         if(!(IsAssociative && other.IsAssociative)) {
             return newList;
         }

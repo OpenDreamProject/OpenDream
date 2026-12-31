@@ -95,6 +95,10 @@ public sealed class VisContentsList : DreamList {
         return _visContents.Count;
     }
 
+    public override int FindIndex(DreamValue value, int start = 1, int end = 0) {
+        throw new NotImplementedException($".Find() is not yet implemented on {GetType()}");
+    }
+
     public override bool ContainsKey(DreamValue value) {
         if (!value.TryGetValueAsDreamObject<DreamObjectAtom>(out var dreamObject))
             return false;

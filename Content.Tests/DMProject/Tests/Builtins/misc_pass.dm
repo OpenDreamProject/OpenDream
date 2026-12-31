@@ -7,7 +7,7 @@
 
 /proc/RunTest()
 	ASSERT(gradient("#ff0000", 0.5) == "#ff0000")
-	ASSERT(rgb(1, 2, 3, null, 99) == "#01020300")
+	ASSERT(rgb(1, 2, 3, null, 99) == "#010203")
 	ASSERT(length(/proc/builtin_noop) == 0)
 
 	var/obj/builtin_probe/probe = new

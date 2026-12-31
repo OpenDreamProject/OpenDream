@@ -8,7 +8,7 @@ namespace OpenDreamRuntime.Objects.Types;
 public sealed class DreamObjectImage : DreamObject {
     public EntityUid Entity = EntityUid.Invalid;
     public readonly DMISpriteComponent? SpriteComponent;
-    private DreamObject? _loc;
+    private DreamObject? _loc; // BYOND doesn't count this as a reference, so neither do we
     private DreamList _overlays;
     private DreamList _underlays;
     private readonly DreamList _visContents;
@@ -136,7 +136,6 @@ public sealed class DreamObjectImage : DreamObject {
                 newAppearance.Dispose();
                 break;
             case "loc":
-                _loc?.DecRef();
                 value.TryGetValueAsDreamObject(out _loc);
                 break;
             case "overlays": {
@@ -244,17 +243,16 @@ public sealed class DreamObjectImage : DreamObject {
                         filterObject.DecRef();
                     } else { // It's a list of filters
                         foreach (var filter in valueList.Enumerate()) {
-                            if (!filter.TryGetValueAsDreamObject<DreamObjectFilter>(out var filterObject)) {
-                                if (!filter.TryGetValueAsDantomList(out var filterValues))
+                            if (filter.TryGetValueAsDantomList(out var filterValues)) {
+                                var fromList = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
+                                if (fromList == null)
                                     continue;
 
-                                filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
-                                if (filterObject == null)
-                                    continue;
+                                _filters.Add(new(fromList));
+                                fromList.DecRef();
+                            } else if (filter.TryGetValueAsDreamObject<DreamObjectFilter>(out var filterObject)) {
+                                _filters.Add(new(filterObject)); // TODO: BYOND copies the filter (ref() returns different values)
                             }
-
-                            _filters.Add(new(filterObject));
-                            filterObject.DecRef();
                         }
                     }
                 } else if (!value.IsNull) {

@@ -1,0 +1,8 @@
+/proc/RunTest()
+	var/list/angles = list(1e10, 123456789, -1e9, 3.4e38)
+	ASSERT(sin(angles[1]) == -0.9848077297210693)
+	ASSERT(cos(angles[1]) == 0.1736481785774231)
+	ASSERT(sin(angles[2]) == -0.2079116851091385)
+	ASSERT(cos(angles[2]) == -0.9781476259231567)
+	ASSERT(sin(angles[3]) == 0.9848077297210693)
+	ASSERT(sin(angles[4]) == -0.6946583986282349)

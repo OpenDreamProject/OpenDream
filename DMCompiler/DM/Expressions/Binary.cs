@@ -163,8 +163,8 @@ internal sealed class Modulo(Location location, DMExpression lhs, DMExpression r
             return false;
         }
 
-        if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, (int)lhsNum.Value % (int)rhsNum.Value);
+        if (lhs is Number lhsNum && rhs is Number rhsNum && SharedOperations.TryModulus(lhsNum.Value, rhsNum.Value, out var remainder)) {
+            constant = new Number(Location, remainder);
         } else {
             constant = null;
             return false;
@@ -193,11 +193,8 @@ internal sealed class ModuloModulo(Location location, DMExpression lhs, DMExpres
             return false;
         }
 
-        if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            // BYOND docs say that A %% B is equivalent to B * fract(A/B)
-            var fraction = lhsNum.Value / rhsNum.Value;
-            fraction -= MathF.Truncate(fraction);
-            constant = new Number(Location, fraction * rhsNum.Value);
+        if (lhs is Number lhsNum && rhs is Number rhsNum && rhsNum.Value != 0) {
+            constant = new Number(Location, lhsNum.Value % rhsNum.Value);
         } else {
             constant = null;
             return false;
@@ -226,8 +223,8 @@ internal sealed class Power(Location location, DMExpression lhs, DMExpression rh
             return false;
         }
 
-        if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, MathF.Pow(lhsNum.Value, rhsNum.Value));
+        if (lhs is Number lhsNum && rhs is Number rhsNum && SharedOperations.TryPower(lhsNum.Value, rhsNum.Value, out var power)) {
+            constant = new Number(Location, power);
         } else {
             constant = null;
             return false;
@@ -257,7 +254,7 @@ internal sealed class LeftShift(Location location, DMExpression lhs, DMExpressio
         }
 
         if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, SharedOperations.BitShiftLeft((int)lhsNum.Value, (int)rhsNum.Value));
+            constant = new Number(Location, SharedOperations.BitShiftLeft(lhsNum.Value, rhsNum.Value));
         } else {
             constant = null;
             return false;
@@ -287,7 +284,7 @@ internal sealed class RightShift(Location location, DMExpression lhs, DMExpressi
         }
 
         if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, SharedOperations.BitShiftRight((int)lhsNum.Value, (int)rhsNum.Value));
+            constant = new Number(Location, SharedOperations.BitShiftRight(lhsNum.Value, rhsNum.Value));
         } else {
             constant = null;
             return false;
@@ -319,7 +316,7 @@ internal sealed class BinaryAnd(Location location, DMExpression lhs, DMExpressio
         }
 
         if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, ((int)lhsNum.Value) & ((int)rhsNum.Value));
+            constant = new Number(Location, SharedOperations.BitValue(lhsNum.Value) & SharedOperations.BitValue(rhsNum.Value));
         } else {
             constant = null;
             return false;
@@ -349,7 +346,7 @@ internal sealed class BinaryXor(Location location, DMExpression lhs, DMExpressio
         }
 
         if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, ((int)lhsNum.Value) ^ ((int)rhsNum.Value));
+            constant = new Number(Location, SharedOperations.BitValue(lhsNum.Value) ^ SharedOperations.BitValue(rhsNum.Value));
         } else {
             constant = null;
             return false;
@@ -379,7 +376,7 @@ internal sealed class BinaryOr(Location location, DMExpression lhs, DMExpression
         }
 
         if (lhs is Number lhsNum && rhs is Number rhsNum) {
-            constant = new Number(Location, ((int)lhsNum.Value) | ((int)rhsNum.Value));
+            constant = new Number(Location, SharedOperations.BitValue(lhsNum.Value) | SharedOperations.BitValue(rhsNum.Value));
         } else {
             constant = null;
             return false;

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using OpenDreamRuntime.Objects.Types;
 using System.Text;
 using OpenDreamRuntime.Map;
+using System.Globalization;
 
 namespace OpenDreamRuntime.Procs.Native;
 
@@ -584,6 +585,15 @@ internal static partial class DreamProcNativeHelpers {
             }
         }
 
+        if (radix == 10) {
+            int length = DecimalPrefixLength(value);
+            if (length == 0)
+                return null;
+
+            double parsed = double.Parse(value[..length], NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture);
+            return negative ? -parsed : parsed;
+        }
+
         int letterDigitsVariety = Math.Max(radix - 10, 0);
 
         double? result = null;
@@ -623,6 +633,42 @@ internal static partial class DreamProcNativeHelpers {
             result *= -1;
 
         return result;
+    }
+
+    // The length of the longest prefix of value that reads as a decimal number with an optional exponent
+    private static int DecimalPrefixLength(ReadOnlySpan<char> value) {
+        int index = 0;
+        int digits = 0;
+        while (index < value.Length && char.IsAsciiDigit(value[index])) {
+            index++;
+            digits++;
+        }
+
+        if (index < value.Length && value[index] == '.') {
+            index++;
+            while (index < value.Length && char.IsAsciiDigit(value[index])) {
+                index++;
+                digits++;
+            }
+        }
+
+        if (digits == 0)
+            return 0;
+
+        if (index < value.Length && value[index] is 'e' or 'E') {
+            int exponent = index + 1;
+            if (exponent < value.Length && value[exponent] is '+' or '-')
+                exponent++;
+
+            int exponentDigits = exponent;
+            while (exponent < value.Length && char.IsAsciiDigit(value[exponent]))
+                exponent++;
+
+            if (exponent > exponentDigits)
+                index = exponent;
+        }
+
+        return index;
     }
 
     public static string ToBase(int value, int radix) {

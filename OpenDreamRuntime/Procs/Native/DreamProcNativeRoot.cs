@@ -16,6 +16,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web;
+using DMCompiler;
 using DMCompiler.DM;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Map;
@@ -234,10 +235,8 @@ internal static class DreamProcNativeRoot {
         if (!bundle.GetArgument(2, "High").TryGetValueAsFloat(out float hVal))
             ClampUpperBoundNotANumber();
 
-        // BYOND supports switching low/high args around
-        if (lVal > hVal) {
-            (hVal, lVal) = (lVal, hVal);
-        }
+        // BYOND orders the bounds by compare and select, so a NaN high bound collapses both onto the low one
+        (lVal, hVal) = (hVal < lVal ? hVal : lVal, hVal > lVal ? hVal : lVal);
 
         if (value.TryGetValueAsDreamList(out var list)) {
             DantomList tmp = bundle.ObjectTree.CreateList();
@@ -245,16 +244,21 @@ internal static class DreamProcNativeRoot {
                 if (!val.TryGetValueAsFloat(out float floatVal))
                     continue;
 
-                tmp.Add(new DreamValue(Math.Clamp(floatVal, lVal, hVal)));
+                tmp.Add(new DreamValue(ClampValue(floatVal, lVal, hVal)));
             }
 
             return new DreamValue(tmp);
         } else if (value.TryGetValueAsFloat(out float floatVal) || value.IsNull) {
-            return new DreamValue(Math.Clamp(floatVal, lVal, hVal));
+            return new DreamValue(ClampValue(floatVal, lVal, hVal));
         } else {
             ClampUnexpectedType();
             return DreamValue.Null;
         }
+    }
+
+    private static float ClampValue(float value, float low, float high) {
+        float raised = low > value ? low : value;
+        return high < raised ? high : raised;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1390,6 +1394,11 @@ internal static class DreamProcNativeRoot {
             throw new DMException($"lerp factor {valFactor} is not a num");
 
         if (valA.TryGetValueAsFloatCoerceNull(out var floatA) && valB.TryGetValueAsFloatCoerceNull(out var floatB)) {
+            if (factor == 0)
+                return new DreamValue(floatA);
+            if (factor == 1)
+                return new DreamValue(floatB);
+
             return new DreamValue(floatA + (floatB - floatA) * factor);
         }
 
@@ -1621,7 +1630,7 @@ internal static class DreamProcNativeRoot {
         if (value.TryGetValueAsFloat(out var lFloat)) {
             if (max.IsNull && lFloat >= 0)
                 max = value;
-            else if (max.TryGetValueAsFloat(out var rFloat) && lFloat > rFloat)
+            else if (max.TryGetValueAsFloat(out var rFloat) && !(lFloat <= rFloat))
                 max = value;
         } else if (value.IsNull) {
             if (max.TryGetValueAsFloat(out var maxFloat) && maxFloat <= 0)
@@ -1702,7 +1711,7 @@ internal static class DreamProcNativeRoot {
         if (value.TryGetValueAsFloat(out var lFloat)) {
             if (min.IsNull && lFloat <= 0)
                 min = value;
-            else if (min.TryGetValueAsFloat(out var rFloat) && lFloat <= rFloat)
+            else if (min.TryGetValueAsFloat(out var rFloat) && !(lFloat >= rFloat))
                 min = value;
         } else if (value.IsNull) {
             if (min.TryGetValueAsFloat(out var minFloat) && minFloat >= 0)
@@ -1793,6 +1802,9 @@ internal static class DreamProcNativeRoot {
         if (!number.TryGetValueAsFloat(out float floatNum)) {
             return new DreamValue("0");
         }
+
+        if (bundle.Arguments.Length < 3 && float.IsInfinity(floatNum))
+            return new DreamValue(floatNum > 0 ? "inf" : "-inf");
 
         if(bundle.Arguments.Length == 1) {
             return new DreamValue(floatNum.ToString("g6", CultureInfo.InvariantCulture));
@@ -2146,8 +2158,10 @@ internal static class DreamProcNativeRoot {
             return new DreamValue((float)Math.Floor(a));
         } else {
             bundle.GetArgument(1, "B").TryGetValueAsFloat(out var b);
+            if (!SharedOperations.TryRound(a, b, out var rounded))
+                throw new DMException("Division by zero");
 
-            return new DreamValue((float)Math.Round(a / b) * b);
+            return new DreamValue(rounded);
         }
     }
 
@@ -2248,9 +2262,9 @@ internal static class DreamProcNativeRoot {
         if (!arg.TryGetValueAsFloat(out var value)) return new DreamValue(0);
 
         return value switch {
-            0 => new DreamValue(0),
+            > 0 => new DreamValue(1),
             < 0 => new DreamValue(-1),
-            _ => new DreamValue(1)
+            _ => new DreamValue(0)
         };
     }
 
@@ -2677,7 +2691,7 @@ internal static class DreamProcNativeRoot {
             valueAsString = valueAsString.Trim();
 
             double? valueAsDouble = DreamProcNativeHelpers.StringToDouble(valueAsString, radix);
-            if (valueAsDouble.HasValue)
+            if (valueAsDouble.HasValue && !float.IsInfinity((float)valueAsDouble.Value))
                 return new DreamValue(valueAsDouble.Value);
             return DreamValue.Null;
         } else if (value.Type == DreamValueType.Float) {

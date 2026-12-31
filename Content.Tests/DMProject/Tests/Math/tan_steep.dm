@@ -1,0 +1,7 @@
+/proc/RunTest()
+	var/list/angles = list(60, 120, 33554432, -82.75837707519531, 30)
+	ASSERT(tan(angles[1]) == 1.732050895690918)
+	ASSERT(tan(angles[2]) == -1.732050895690918)
+	ASSERT(tan(angles[3]) == -28.63625144958496)
+	ASSERT(tan(angles[4]) == -7.869833469390869)
+	ASSERT(tan(angles[5]) == 0.5773502588272095)

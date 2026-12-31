@@ -1,0 +1,6 @@
+/proc/RunTest()
+	var/list/values = list(1.#INF, -1.#INF, 1712424064)
+	ASSERT(lerp(values[1], 100, 0) == 1.#INF)
+	ASSERT(lerp(values[2], 10, 1) == 10)
+	ASSERT(lerp(values[3], 10, 1) == 10)
+	ASSERT(lerp(2, 4, 0.5) == 3)

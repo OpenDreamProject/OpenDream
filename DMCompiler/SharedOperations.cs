@@ -8,39 +8,68 @@ namespace DMCompiler;
 /// Helps make sure things like sin() and cos() give the same result on both.
 /// </summary>
 public static class SharedOperations {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private const double DegreesToRadians = Math.PI / 180;
+
     public static float Sin(float x) {
-        return MathF.Sin(x / 180 * MathF.PI);
+        double degrees = x % 360.0;
+        if (degrees % 180.0 == 0)
+            return 0;
+
+        return (float)Math.Sin(degrees * DegreesToRadians);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Cos(float x) {
-        return MathF.Cos(x / 180 * MathF.PI);
+        double degrees = x % 360.0;
+        if ((degrees - 90.0) % 180.0 == 0)
+            return 0;
+
+        return (float)Math.Cos(degrees * DegreesToRadians);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Tan(float x) {
-        return MathF.Tan(x / 180 * MathF.PI);
+        double degrees = x % 360.0;
+        if (degrees % 180.0 == 0)
+            return 0;
+        if ((degrees - 90.0) % 180.0 == 0)
+            return degrees is 90.0 or -270.0 ? float.PositiveInfinity : float.NegativeInfinity;
+
+        double halfTurn = degrees % 180.0;
+        if (halfTurn > 90.0)
+            halfTurn -= 180.0;
+        else if (halfTurn < -90.0)
+            halfTurn += 180.0;
+
+        if (Math.Abs(halfTurn) <= 45.0)
+            return (float)Math.Tan(halfTurn * DegreesToRadians);
+
+        // BYOND takes steep angles as the reciprocal of the complement's tangent, rounded to a float
+        float complementTan = (float)Math.Tan((Math.CopySign(90.0, halfTurn) - halfTurn) * DegreesToRadians);
+        return (float)(1.0 / complementTan);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ArcSin(float x) {
-        return MathF.Asin(x) / MathF.PI * 180;
+        return RadiansToDegrees((float)Math.Asin(x));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ArcCos(float x) {
-        return MathF.Acos(x) / MathF.PI * 180;
+        return RadiansToDegrees((float)Math.Acos(x));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ArcTan(float a) {
-        return MathF.Atan(a) / MathF.PI * 180;
+        return RadiansToDegrees((float)Math.Atan(a));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float ArcTan(float x, float y) {
-        return MathF.Atan2(y, x) / MathF.PI * 180;
+        return RadiansToDegrees((float)Math.Atan2(y, x));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float RadiansToDegrees(float radians) {
+        return (float)(radians / DegreesToRadians);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -55,7 +84,7 @@ public static class SharedOperations {
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Log(float y, float baseValue) {
-        return MathF.Log(y, baseValue);
+        return MathF.Log(y) / MathF.Log(baseValue);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -63,16 +92,86 @@ public static class SharedOperations {
         return MathF.Abs(a);
     }
 
-    //because BYOND has everything as a 32 bit float with 8 bit mantissa, we need to chop off the
-    //top 8 bits when bit shifting for parity
+    // The 24 low bits of a number as BYOND's bitwise operators see it, saturating at +/-(2^31 - 1)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int BitShiftLeft(int left, int right) {
-        return (left << right) & 0x00FFFFFF;
+    public static int BitValue(float value) {
+        if (float.IsNaN(value))
+            return 0;
+
+        return (int)Math.Clamp(value, -int.MaxValue, (double)int.MaxValue) & 0xFFFFFF;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int BitShiftRight(int left, int right) {
-        return (left & 0x00FFFFFF) >> (right) ;
+    public static int BitShiftLeft(float value, float count) {
+        if (!TryGetShiftCount(value, count, out var bits, out var shift))
+            return bits;
+
+        return (bits << shift) & 0xFFFFFF;
+    }
+
+    public static int BitShiftRight(float value, float count) {
+        if (!TryGetShiftCount(value, count, out var bits, out var shift))
+            return bits;
+
+        return bits >> shift;
+    }
+
+    // False when the result is bits without a shift
+    private static bool TryGetShiftCount(float value, float count, out int bits, out int shift) {
+        shift = 0;
+        // Windows BYOND zeroes a count of 2^32 or NaN, Linux BYOND only a count above 2^32
+        bool beyondLimit = OperatingSystem.IsWindows() ? !(count < 4294967296f) : count > 4294967296f;
+        if (beyondLimit) {
+            bits = 0;
+            return false;
+        }
+
+        bits = BitValue(value);
+        if (!(count >= 1) || count == 4294967296f)
+            return false;
+
+        shift = (int)((uint)count & 31);
+        return true;
+    }
+
+    // A % B, which works on integers and is undefined when B is 0
+    public static bool TryModulus(float a, float b, out float result) {
+        int divisor = ModulusInteger(b);
+        if (divisor == 0) {
+            result = 0;
+            return false;
+        }
+
+        result = divisor == -1 ? 0 : ModulusInteger(a) % divisor;
+        return true;
+    }
+
+    private static int ModulusInteger(float value) {
+        if (float.IsNaN(value))
+            return int.MinValue;
+
+        return (int)Math.Clamp(value, -int.MaxValue, (double)int.MaxValue);
+    }
+
+    // A ** B, which is undefined for a negative A unless B is a 32-bit integer
+    public static bool TryPower(float a, float b, out float result) {
+        if (a < 0 && !(MathF.Abs(b) < 2147483648f && b == MathF.Truncate(b))) {
+            result = float.NaN;
+            return false;
+        }
+
+        result = MathF.Pow(a, b);
+        return true;
+    }
+
+    // round(A, B), which rounds halves up and is undefined when B is 0
+    public static bool TryRound(float a, float b, out float result) {
+        if (b == 0) {
+            result = float.NaN;
+            return false;
+        }
+
+        result = MathF.Floor(a / b + 0.5f) * b;
+        return true;
     }
 
     public enum ColorSpace {

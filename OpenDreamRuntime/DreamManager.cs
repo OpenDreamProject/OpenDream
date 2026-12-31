@@ -28,12 +28,6 @@ public sealed partial class DreamManager {
 
     public event EventHandler<Exception>? OnException;
 
-    /// <summary>
-    /// Invoked when a proc returns with values left on its stack.
-    /// This means an opcode didn't take everything it should have off of it.
-    /// </summary>
-    public event EventHandler<DMProcState>? OnStackNotEmpty;
-
     // Global state that may not really (really really) belong here
     public DreamValue[] Globals { get; set; } = Array.Empty<DreamValue>();
     public List<string> GlobalNames { get; private set; } = new();
@@ -255,10 +249,6 @@ public sealed partial class DreamManager {
         }
 
         obj.DecRef();
-    }
-
-    public void HandleStackNotEmpty(DMProcState state) {
-        OnStackNotEmpty?.Invoke(this, state);
     }
 
     // Creates the /exception for a runtime error, without calling New()

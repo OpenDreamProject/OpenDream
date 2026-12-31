@@ -64,7 +64,7 @@ public sealed class MutableAppearance : IEquatable<MutableAppearance>, IDisposab
     /// Used by atoms to mark what mouse events are enabled. Doesn't mean anything outside the context of atoms.
     /// Intentionally left out of hash & equality!
     /// </summary>
-    [ViewVariables] public AtomMouseEvents EnabledMouseEvents;
+    [ViewVariables] public MouseEvents EnabledMouseEvents;
 
     /// <summary>
     /// An appearance can gain a color matrix filter by two possible forces: <br/>
@@ -387,7 +387,7 @@ public enum AppearanceFlags {
 }
 
 [Flags]
-public enum VisFlags {
+public enum VisFlags : byte {
     None = 0,
     InheritIcon = 1,
     InheritIconState = 2,
@@ -426,14 +426,17 @@ public enum AnimationFlags {
 }
 
 [Flags]
-public enum AtomMouseEvents {
+public enum MouseEvents : ushort {
     Down = 1,
     Up = 2,
-    Drag = 4,
-    Enter = 8,
-    Exit = 16,
-    Move = 32,
-    Wheel = 64
+    Click = 4,
+    DblClick = 8,
+    Drag = 16,
+    Drop = 32,
+    Entered = 64,
+    Exited = 128,
+    Move = 256,
+    Wheel = 512
 }
 
 //used for encoding for netmessages

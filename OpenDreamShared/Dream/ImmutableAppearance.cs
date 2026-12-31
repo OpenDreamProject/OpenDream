@@ -58,7 +58,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance>, IEqua
     [ViewVariables] public Vector2i MaptextSize = MutableAppearance.Default.MaptextSize;
     [ViewVariables] public Vector2i MaptextOffset = MutableAppearance.Default.MaptextOffset;
     [ViewVariables] public string? Maptext = MutableAppearance.Default.Maptext;
-    [ViewVariables] public AtomMouseEvents EnabledMouseEvents;
+    [ViewVariables] public MouseEvents EnabledMouseEvents;
     [ViewVariables] public int MouseDragPointer = MutableAppearance.Default.MouseDragPointer;
     [ViewVariables] public bool MouseDropZone = MutableAppearance.Default.MouseDropZone;
     [ViewVariables] public int MouseOverPointer = MutableAppearance.Default.MouseOverPointer;
@@ -527,7 +527,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance>, IEqua
                     break;
                 }
                 case IconAppearanceProperty.EnabledMouseEvents: {
-                    EnabledMouseEvents = (AtomMouseEvents)buffer.ReadByte();
+                    EnabledMouseEvents = (MouseEvents)buffer.ReadUInt16();
                     break;
                 }
                 case IconAppearanceProperty.MouseDragPointer: {
@@ -709,7 +709,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance>, IEqua
         }
 
         if (Invisibility != MutableAppearance.Default.Invisibility) {
-            buffer.Write((byte)IconAppearanceProperty.Invisibility);
+            buffer.Write((sbyte)IconAppearanceProperty.Invisibility);
             buffer.Write(Invisibility);
         }
 
@@ -815,7 +815,7 @@ public sealed class ImmutableAppearance : IEquatable<ImmutableAppearance>, IEqua
 
         if (EnabledMouseEvents != MutableAppearance.Default.EnabledMouseEvents) {
             buffer.Write((byte)IconAppearanceProperty.EnabledMouseEvents);
-            buffer.Write((byte)EnabledMouseEvents);
+            buffer.Write((ushort)EnabledMouseEvents);
         }
 
         if (MouseDragPointer != MutableAppearance.Default.MouseDragPointer) {

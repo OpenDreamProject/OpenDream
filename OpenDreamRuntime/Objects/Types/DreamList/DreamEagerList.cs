@@ -161,26 +161,6 @@ public class DreamEagerList : DreamList {
         return 0;
     }
 
-    public DantomList Union(DreamList other) {
-        DantomList newList = new DantomList(ObjectTree.List.ObjectDefinition, Elements.Union(other.CopyKeys()).ToList(), null);
-        if(!(IsAssociative && other.IsAssociative)) {
-            return newList;
-        }
-
-        Dictionary<DreamValue, DreamValue> ourAssociations = GetTightPairs();
-        Dictionary<DreamValue, DreamValue> otherAssociations = other.GetTightPairs();
-
-        foreach (DreamValue value in newList.Enumerate()) {
-            // Existing left pairs win, only values newly contributed by the right list use its association
-            if (ourAssociations.TryGetValue(value, out DreamValue leftAssociatedValue))
-                newList.Set(value, leftAssociatedValue);
-            else if (otherAssociations.TryGetValue(value, out DreamValue rightAssociatedValue))
-                newList.Set(value, rightAssociatedValue);
-        }
-
-        return newList;
-    }
-
     public override string ToString() {
         string assoc = IsAssociative ? ", assoc" : "";
         return $"/list{{len={GetLength()}{assoc}}}";
@@ -355,31 +335,41 @@ public class DreamEagerList : DreamList {
         return new DreamValue(listCopy);
     }
 
-    public override DreamValue OperatorOr(DreamValue b, DMProcState state) {
-        DantomList list;
-
-        if (b.TryGetValueAsDreamList(out var bList)) {  // List | List
-            list = Union(bList);
-        } else {                                        // List | x
-            list = ToDantomList();
-            list.Add(b);
-        }
-
-        return new DreamValue(list);
-    }
-
     public override DreamValue OperatorCombine(DreamValue b, DMProcState state) {
         if (b.TryGetValueAsDreamList(out var bList)) {
-            foreach (DreamValue key in bList.Enumerate()) {
-                if (ContainsKey(key))
+            // A value ends up here as often as in the list that has it the most. Ours stay, and the first extra ones of B are added.
+            var bKeys = bList.ToArray();
+            var missing = new Dictionary<DreamValue, int>(bKeys.Length);
+            var ours = new HashSet<DreamValue>();
+
+            foreach (ref var key in bKeys.AsSpan()) {
+                if (key.IsNull)
+                    key = DreamValue.Null; // A deleted object equals null, but has another hash code
+
+                missing[key] = missing.GetValueOrDefault(key) + 1;
+            }
+
+            foreach (var element in Elements) {
+                var key = element.IsNull ? DreamValue.Null : element;
+
+                if (missing.TryGetValue(key, out int count)) {
+                    missing[key] = count - 1;
+                    ours.Add(key);
+                }
+            }
+
+            foreach (var key in bKeys) {
+                if (missing[key] <= 0)
                     continue;
 
-                if (bList.TryGetElementByKey(key, out var assocValue)) {
+                missing[key]--;
+                Add(key);
+
+                // Only a key we didn't have brings its value. An alist can associate a number, but a /list can't.
+                if (key.Type != DreamValue.DreamValueType.Float && !ours.Contains(key) && bList.TryGetElementByKey(key, out var assocValue)) {
                     using (assocValue) {
                         Set(key, assocValue);
                     }
-                } else {
-                    Add(key);
                 }
             }
         } else if (!ContainsKey(b)) {

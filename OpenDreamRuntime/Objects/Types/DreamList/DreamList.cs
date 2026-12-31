@@ -261,6 +261,27 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
         return new DreamValue(newList);
     }
 
+    public override DreamValue OperatorOr(DreamValue b, DMProcState state) {
+        DantomList listCopy = ToDantomList();
+
+        listCopy.OperatorCombine(b, state).DecRef(); // Same as "copy |= b"
+        return new DreamValue(listCopy);
+    }
+
+    public override DreamValue OperatorCombine(DreamValue b, DMProcState state) {
+        if (b.TryGetValueAsDreamList(out var bList)) {
+            foreach (DreamValue key in bList.ToArray()) {
+                if (!ContainsKey(key))
+                    Add(key);
+            }
+        } else if (!ContainsKey(b)) {
+            Add(b);
+        }
+
+        IncRef();
+        return new DreamValue(this);
+    }
+
     public override DreamValue OperatorAppend(DreamValue b) {
         if (b.TryGetValueAsDreamList(out var bList)) {
             var keys = bList.CopyKeys();

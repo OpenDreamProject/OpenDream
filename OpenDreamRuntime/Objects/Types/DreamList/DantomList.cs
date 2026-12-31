@@ -233,27 +233,5 @@ public class DantomList : DreamEagerList {
         return new DreamValue(this);
     }
 
-    public override DreamValue OperatorCombine(DreamValue b, DMProcState state) {
-        if (b.TryGetValueAsDreamList(out var bList)) {
-            foreach (DreamValue key in bList.Enumerate()) {
-                if (ContainsKey(key))
-                    continue;
-
-                if (bList.TryGetElementByKey(key, out var assocValue)) {
-                    using (assocValue) {
-                        Set(key, assocValue);
-                    }
-                } else {
-                    Add(key);
-                }
-            }
-        } else if (!ContainsKey(b)) {
-            Add(b);
-        }
-
-        IncRef();
-        return new DreamValue(this);
-    }
-
     #endregion Operators
 }

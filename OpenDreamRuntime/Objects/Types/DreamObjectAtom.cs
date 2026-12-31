@@ -157,19 +157,16 @@ public class DreamObjectAtom(DreamObjectDefinition objectDefinition) : DreamObje
                         filterObject.DecRef();
                     } else { // It's a list of filters
                         foreach (var filter in valueList.Enumerate()) {
-                            if (!filter.TryGetValueAsDreamObject<DreamObjectFilter>(out var filterObject)) {
-                                if (!filter.TryGetValueAsDantomList(out var filterValues))
+                            if (filter.TryGetValueAsDantomList(out var filterValues)) {
+                                var fromList = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
+                                if (fromList == null)
                                     continue;
 
-                                filterObject = DreamObjectFilter.TryCreateFilter(ObjectTree, filterValues);
-                                if (filterObject == null)
-                                    continue;
-                            } else {
-                                filterObject.IncRef(); // It isn't ours, so balance the DecRef() below
+                                Filters.Add(new(fromList));
+                                fromList.DecRef();
+                            } else if (filter.TryGetValueAsDreamObject<DreamObjectFilter>(out var filterObject)) {
+                                Filters.Add(new(filterObject)); // TODO: BYOND copies the filter (ref() returns different values)
                             }
-
-                            Filters.Add(new(filterObject));
-                            filterObject.DecRef();
                         }
                     }
                 } else if (!value.IsNull) {

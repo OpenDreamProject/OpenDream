@@ -11,7 +11,7 @@ namespace DMCompiler.Optimizer;
  */
 internal class AnnotatedByteCodeWriter(DMCompiler compiler) {
     private readonly List<IAnnotatedBytecode>
-        _annotatedBytecode = new(250); // 1/6th of max size for bytecode in tgstation
+        _annotatedBytecode = new(32); // Decent middle-ground between mitigating capacity growth allocs and over-allocating more than most procs need
 
     private readonly List<(long Position, string LabelName)> _unresolvedLabelsInAnnotatedBytecode = new();
     private int _currentStackSize;

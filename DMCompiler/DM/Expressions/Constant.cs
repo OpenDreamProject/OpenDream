@@ -176,9 +176,15 @@ internal sealed class Resource : Constant {
     /// <param name="searching">Directory to search for (case-insensitive)</param>
     /// <returns>The found directory, null if none</returns>
     private string? FindDirectory(DMCompiler compiler, string directory, string searching) {
-        var searchingDirectories = searching.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // The path has backslashes on Windows
+        var searchingDirectories = searching.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
 
         foreach (var searchingDirectory in searchingDirectories) {
+            if (searchingDirectory == "..") {
+                directory = System.IO.Path.Combine(directory, "..");
+                continue;
+            }
+
             string[] directories = compiler.SearchDirectories(directory, searchingDirectory);
 
             if (directories.Length == 0)

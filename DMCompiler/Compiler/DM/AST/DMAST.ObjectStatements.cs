@@ -34,8 +34,11 @@ public sealed class DMASTProcDefinition : DMASTStatement {
     public readonly bool IsVerb;
     public readonly bool IsFinal;
     public readonly DMASTDefinitionParameter[] Parameters;
-    public readonly DMASTProcBlockInner? Body;
+    public DMASTProcBlockInner? Body { get; private set; }
     public readonly DMComplexValueType? ReturnTypes;
+
+    /// <summary>Lets the proc's body be garbage collected once it has been compiled</summary>
+    public void DiscardBody() => Body = null;
 
     public DMASTProcDefinition(Location location, DreamPath path, DMASTDefinitionParameter[] parameters,
         DMASTProcBlockInner? body, DMComplexValueType? returnType) : base(location) {

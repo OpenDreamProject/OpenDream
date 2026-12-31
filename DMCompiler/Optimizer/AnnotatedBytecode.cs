@@ -16,6 +16,8 @@ internal sealed class AnnotatedBytecodeInstruction : IAnnotatedBytecode {
     public DreamProcOpcode Opcode;
     public int StackSizeDelta;
 
+    private static readonly Location InternalLocation = new("Internal", null, null);
+
     private readonly List<IAnnotatedBytecode> _args;
     private Location? _location;
 
@@ -39,7 +41,7 @@ internal sealed class AnnotatedBytecodeInstruction : IAnnotatedBytecode {
         Opcode = op;
         OpcodeMetadata metadata = OpcodeMetadataCache.GetMetadata(op);
         StackSizeDelta = metadata.StackDelta;
-        Location = new Location("Internal", null, null);
+        Location = InternalLocation;
         ValidateArgs(metadata, args);
         _args = args;
     }
@@ -47,7 +49,7 @@ internal sealed class AnnotatedBytecodeInstruction : IAnnotatedBytecode {
     public AnnotatedBytecodeInstruction(DreamProcOpcode opcode, int stackSizeDelta, List<IAnnotatedBytecode> args) {
         Opcode = opcode;
         StackSizeDelta = stackSizeDelta;
-        Location = new Location("Internal", null, null);
+        Location = InternalLocation;
         ValidateArgs(OpcodeMetadataCache.GetMetadata(opcode), args);
         _args = args;
     }

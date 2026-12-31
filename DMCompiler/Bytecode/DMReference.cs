@@ -12,6 +12,7 @@ public struct DMReference {
     public static readonly DMReference ListIndex = new() { RefType = Type.ListIndex };
     public static readonly DMReference Callee = new() { RefType = Type.Callee };
     public static readonly DMReference Caller = new() { RefType = Type.Caller };
+    public static readonly DMReference PointerDeref = new() { RefType = Type.PointerDeref };
     public static readonly DMReference Invalid = new() { RefType = Type.Invalid };
 
     public enum Type : byte {
@@ -34,6 +35,8 @@ public struct DMReference {
         SrcProc,
         Callee,
         Caller,
+
+        PointerDeref,
 
         /// <summary>
         /// Something went wrong in the creation of this DMReference, and so this reference is not valid

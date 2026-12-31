@@ -626,6 +626,11 @@ internal sealed class DMProc {
         WriteReference(reference);
     }
 
+    public void CreatePointer(DMReference reference) {
+        WriteOpcode(DreamProcOpcode.CreatePointer);
+        WriteReference(reference);
+    }
+
     public void CreateListEnumerator() {
         WriteOpcode(DreamProcOpcode.CreateListEnumerator);
         WriteEnumeratorId(_enumeratorIdCounter++);

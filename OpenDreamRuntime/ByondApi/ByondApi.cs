@@ -147,6 +147,7 @@ public static partial class ByondApi {
                     RefType.DreamObjectCallee => ByondValueType.Callee,
                     RefType.DreamObjectDatum => ByondValueType.Datum,
                     RefType.DreamObjectSavefile => ByondValueType.Savefile,
+                    RefType.DreamObjectPointer => ByondValueType.Pointer,
                     RefType.String => ByondValueType.String,
                     RefType.DreamResource => ByondValueType.Resource,
                     RefType.DreamType => ByondValueType.ObjTypePath, // just assume objtypepath for now?

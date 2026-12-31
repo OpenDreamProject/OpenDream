@@ -185,6 +185,7 @@ internal class AnnotatedBytecodeSerializer(DMCompiler compiler) {
                 break;
 
             case DMReference.Type.ListIndex:
+            case DMReference.Type.PointerDeref:
             case DMReference.Type.SuperProc:
             case DMReference.Type.Src:
             case DMReference.Type.Self:

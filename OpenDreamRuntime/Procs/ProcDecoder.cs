@@ -61,6 +61,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DMReference.Type.ListIndex: return DMReference.ListIndex;
             case DMReference.Type.Caller: return DMReference.Caller;
             case DMReference.Type.Callee: return DMReference.Callee;
+            case DMReference.Type.PointerDeref: return DMReference.PointerDeref;
             case DMReference.Type.NoRef: return new DMReference { RefType = DMReference.Type.NoRef };
             default: throw new Exception($"Invalid reference type {refType}");
         }
@@ -131,6 +132,7 @@ public struct ProcDecoder(IReadOnlyList<string> strings, byte[] bytecode) {
             case DreamProcOpcode.NullRef:
             case DreamProcOpcode.AssignNoPush:
             case DreamProcOpcode.ReturnReferenceValue:
+            case DreamProcOpcode.CreatePointer:
                 return (opcode, ReadReference());
 
             case DreamProcOpcode.Input:

@@ -309,6 +309,11 @@ internal class AnnotatedByteCodeWriter(DMCompiler compiler) {
                 ResizeStack(affectStack ? -2 : 0);
                 break;
 
+            case DMReference.Type.PointerDeref:
+                _annotatedBytecode[^1].AddArg(compiler, new AnnotatedBytecodeReference(reference.RefType, location));
+                ResizeStack(affectStack ? -1 : 0);
+                break;
+
             case DMReference.Type.SuperProc:
             case DMReference.Type.Src:
             case DMReference.Type.Self:

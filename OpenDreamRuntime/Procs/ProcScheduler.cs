@@ -51,14 +51,16 @@ public sealed partial class ProcScheduler {
         // If a proc calls sleep(1) or such, it gets put into _deferredTasks.
         // When we drain the _deferredTasks lists, it'll indirectly schedule things into _scheduled again.
         // This should all happen synchronously (see above).
-        while (_scheduled.Count > 0 || _deferredTasks.Count > 0) {
-            while (_scheduled.TryDequeue(out _current)) {
-                _current.SafeResume();
-            }
+        ResumeScheduled();
+        while (_deferredTasks.TryDequeue(out var task)) {
+            task.TrySetResult();
+            ResumeScheduled();
+        }
+    }
 
-            while (_deferredTasks.TryDequeue(out var task)) {
-                task.TrySetResult();
-            }
+    private void ResumeScheduled() {
+        while (_scheduled.TryDequeue(out _current)) {
+            _current.SafeResume();
         }
     }
 

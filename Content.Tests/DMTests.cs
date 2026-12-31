@@ -27,6 +27,7 @@ public sealed partial class DMTests : ContentUnitTest {
     [Dependency] private DreamManager _dreamMan = default!;
     [Dependency] private DreamObjectTree _objectTree = default!;
     [Dependency] private ITaskManager _taskManager = default!;
+    [Dependency] private IGameTiming _gameTiming = default!;
 
     [Flags]
     public enum DMTestFlags {
@@ -137,6 +138,7 @@ public sealed partial class DMTests : ContentUnitTest {
 
     private (bool Success, DreamValue? Returned, Exception? except) RunTest() {
         DreamValue? retValue = null;
+        var startTick = _gameTiming.CurTick;
         Task<DreamValue> callTask = null!;
 
         DreamThread.Run("RunTest", async (state) => {
@@ -155,6 +157,7 @@ public sealed partial class DMTests : ContentUnitTest {
 
         // Tick until our inner call has finished
         while (!callTask.IsCompleted) {
+            _gameTiming.CurTick = new GameTick(_gameTiming.CurTick.Value + 1); // For the procs that sleep
             _dreamMan.Update();
             _taskManager.ProcessPendingTasks();
 
@@ -163,8 +166,27 @@ public sealed partial class DMTests : ContentUnitTest {
             }
         }
 
-        bool retSuccess = _dreamMan.LastDMException == null; // Works because "null == null" is true in this language.
-        return (retSuccess, retValue, _dreamMan.LastDMException);
+        var exception = _dreamMan.LastDMException;
+        bool retSuccess = exception == null; // Works because "null == null" is true in this language.
+        FinishSleepers();
+        _gameTiming.CurTick = startTick;
+        return (retSuccess, retValue, exception);
+    }
+
+    /// <summary>
+    /// Runs the procs that a test left sleeping. They'd otherwise wake in a later test, with that test's world loaded.
+    /// Their errors don't fail the test, and one that never stops sleeping will still wake later.
+    /// </summary>
+    private void FinishSleepers() {
+        var tick = _gameTiming.CurTick;
+
+        for (var i = 0; i < 10; i++) { // A proc can sleep again
+            _gameTiming.CurTick = new GameTick(_gameTiming.CurTick.Value + 1000);
+            _dreamMan.Update();
+            _taskManager.ProcessPendingTasks();
+        }
+
+        _gameTiming.CurTick = tick;
     }
 
     private static IEnumerable<object[]> GetTests()

@@ -28,6 +28,8 @@ internal sealed class DreamValueRangeEnumerator(float rangeStart, float rangeEnd
         if (successful) { // Only assign if it was successful
             state.AssignReference(reference, new DreamValue(_current));
             state.AssignReference(assocReference, DreamValue.Null);
+        } else if (reference != DreamReference.NoRef) {
+            state.PopReference(reference); // Assigning would have taken its owner and index off the stack
         }
 
         return successful;

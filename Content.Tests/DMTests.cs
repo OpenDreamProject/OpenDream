@@ -8,6 +8,7 @@ using DMCompiler.Compiler;
 using NUnit.Framework;
 using OpenDreamRuntime;
 using OpenDreamRuntime.Objects;
+using OpenDreamRuntime.Procs;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.IoC;
 using Robust.Shared.Log;
@@ -116,6 +117,7 @@ public sealed partial class DMTests : ContentUnitTest {
             // Due to how softdels work we need to make sure we clean up /now/.
             GC.Collect();
             _dreamMan.Update();
+
             Cleanup(compiledFile);
             TestContext.Out.WriteLine($"--- PASS {sourceFile}");
         } finally {

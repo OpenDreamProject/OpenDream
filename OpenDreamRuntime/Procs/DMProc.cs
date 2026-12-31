@@ -396,6 +396,7 @@ public sealed class DMProcState : ProcState {
     private int _pc;
     private readonly Stack<int> _catchPosition = new();
     private readonly Stack<int> _catchVarIndex = new();
+    private readonly Stack<int> _catchStackIndex = new();
 
     /// Contains both arguments (at index 0) and local vars (at index ArgumentCount)
     private readonly DreamValue[] _localVariables = new DreamValue[256];
@@ -491,12 +492,14 @@ public sealed class DMProcState : ProcState {
                     var status = handler(this);
 
                     if (status != ProcStatus.Continue) {
+                        DebugTools.AssertEqual(_stackIndex, 0, "Stack was not empty when returning");
                         return status;
                     }
                 }
             }
         }
 
+        DebugTools.AssertEqual(_stackIndex, 0, "Stack was not empty when finishing");
         return ProcStatus.Returned;
     }
 
@@ -579,11 +582,13 @@ public sealed class DMProcState : ProcState {
 
         _catchPosition.Push(catchPosition);
         _catchVarIndex.Push(catchVarIndex);
+        _catchStackIndex.Push(_stackIndex);
     }
 
     public void EndTryBlock() {
         _catchPosition.Pop();
         _catchVarIndex.Pop();
+        _catchStackIndex.Pop();
     }
 
     public override bool IsCatching() => _catchPosition.Count > 0;
@@ -593,6 +598,12 @@ public sealed class DMProcState : ProcState {
             base.CatchException(exception, file, line);
 
         Jump(_catchPosition.Pop());
+
+        // The exception may have come halfway through an expression. What it had pushed would otherwise stay on the stack.
+        var stackIndex = _catchStackIndex.Pop();
+        while (_stackIndex > stackIndex)
+            PopDrop();
+
         var varIdx = _catchVarIndex.Pop();
         if (varIdx != NoTryCatchVar) {
             DreamValue value;
@@ -640,6 +651,7 @@ public sealed class DMProcState : ProcState {
 
         _catchPosition.Clear();
         _catchVarIndex.Clear();
+        _catchStackIndex.Clear();
 
         Pool.Push(this);
     }

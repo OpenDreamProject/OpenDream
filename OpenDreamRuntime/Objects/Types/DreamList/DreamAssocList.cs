@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Linq;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Procs;
@@ -20,22 +21,18 @@ public sealed class DreamAssocList(DreamObjectDefinition aListDef, int size) : D
     }
 
     protected override void HandleDeletion() {
-        foreach (var pair in _pairs) {
-            pair.Key.DecRef();
-            pair.Value.DecRef();
-        }
-
+        // First, so that vars holding this list are already null when releasing its contents runs Del() code
         base.HandleDeletion();
+        Cut();
     }
 
     public override void Set(DreamValue key, DreamValue value, bool allowGrowth = false) {
-        if (_pairs.TryGetValue(key, out var oldValue))
-            oldValue.DecRef();
-        else
+        if (!_pairs.TryGetValue(key, out var oldValue))
             key.IncRef();
 
-        _pairs[key] = value;
         value.IncRef();
+        _pairs[key] = value;
+        oldValue.DecRef(); // Last, because it can run Del() code that uses this list
     }
 
     [MustDisposeResource]
@@ -83,12 +80,15 @@ public sealed class DreamAssocList(DreamObjectDefinition aListDef, int size) : D
             throw new DMException($"Cut() was called with non-default end value of {end}.");
         }
 
+        var count = 0;
+        var removed = ArrayPool<DreamValue>.Shared.Rent(_pairs.Count * 2);
         foreach (var pair in _pairs) {
-            pair.Key.DecRef();
-            pair.Value.DecRef();
+            removed[count++] = pair.Key;
+            removed[count++] = pair.Value;
         }
 
         _pairs.Clear();
+        ReleaseRented(removed, count);
     }
 
     [Obsolete("Deprecated. Use Enumerate() or ToArray() instead.")]

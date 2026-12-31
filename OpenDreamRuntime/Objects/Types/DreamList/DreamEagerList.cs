@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -93,15 +94,31 @@ public class DreamEagerList : DreamList {
 
     // Hold on to large lists for reuse later
     protected override void HandleDeletion() {
-        foreach (var value in Elements)
-            value.DecRef();
+        var dreamManager = DreamManager; // Can't be reached through a deleted object
 
-        if (Elements.Capacity > DreamManager.ListPoolThreshold && ListPool.Count < DreamManager.ListPoolSize) {
+        // First, so that vars holding this list are already null when releasing its contents runs Del() code
+        base.HandleDeletion();
+        ReleaseContents();
+
+        if (Elements.Capacity > dreamManager.ListPoolThreshold && ListPool.Count < dreamManager.ListPoolSize) {
             Elements.Clear();
             ListPool.Push(Elements);
         }
+    }
 
-        base.HandleDeletion();
+    /// <summary>
+    /// Empties the list, then releases what it held.
+    /// </summary>
+    protected virtual void ReleaseContents() {
+        var count = Elements.Count;
+        if (count == 0)
+            return;
+
+        var removed = ArrayPool<DreamValue>.Shared.Rent(count);
+
+        Elements.CopyTo(removed);
+        Elements.Clear();
+        ReleaseRented(removed, count);
     }
 
     #endregion
@@ -223,8 +240,8 @@ public class DreamEagerList : DreamList {
                 var oldValue = Elements[keyInteger - 1];
 
                 value.IncRef();
-                oldValue.DecRef();
                 Elements[keyInteger - 1] = value;
+                oldValue.DecRef();
             }
         } else {
             if (!ContainsKey(key)) {
@@ -262,11 +279,12 @@ public class DreamEagerList : DreamList {
         if (end == 0 || end > (Elements.Count + 1)) end = Elements.Count + 1;
 
         if (end > start) {
-            for (int i = start; i < end; i++) {
-                Elements[i - 1].DecRef();
-            }
+            var count = end - start;
+            var removed = ArrayPool<DreamValue>.Shared.Rent(count);
 
-            Elements.RemoveRange(start - 1, end - start);
+            Elements.CopyTo(start - 1, removed, 0, count);
+            Elements.RemoveRange(start - 1, count);
+            ReleaseRented(removed, count);
         }
 
         UpdateTracyContentsMemory();

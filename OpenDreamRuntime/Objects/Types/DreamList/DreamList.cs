@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Linq;
 using JetBrains.Annotations;
 using OpenDreamRuntime.Procs;
@@ -186,6 +187,17 @@ public abstract class DreamList(DreamObjectDefinition listDef) : DreamObject(lis
 
 		return new DantomList(ObjectDefinition, copyValues, newAssociativeValues);
 	}
+
+    /// <summary>
+    /// Releases values that were taken out of a list, last to first like BYOND, then returns the array to <see cref="ArrayPool{T}.Shared"/>.
+    /// Call it once the list is in its new state, because this can run Del() code that uses the list.
+    /// </summary>
+    protected static void ReleaseRented(DreamValue[] values, int count) {
+        for (int i = count - 1; i >= 0; i--)
+            values[i].DecRef();
+
+        ArrayPool<DreamValue>.Shared.Return(values, clearArray: true);
+    }
 
     protected override bool TryGetVar(string varName, out DreamValue value) {
         if (varName == "len") {
